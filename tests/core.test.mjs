@@ -399,7 +399,7 @@ test("Two-Zone Handoff digests earlier turns and protects recent full-depth repl
 
   assert.equal(fullOut.earlyDigestCount, 0);
   assert.ok(ultraOut.earlyDigestCount > 0);
-  assert.equal(ultraOut.recentFullCount, 2);
+  assert.equal(ultraOut.recentFullCount, 4);
   assert.ok(ultraOut.genUiRemovedChars > 0);
   assert.match(ultraOut.md, /Ringkasan Konteks Awal/);
   assert.match(ultraOut.md, /Konteks Terbaru/);
@@ -464,9 +464,9 @@ test("Two-Zone presets keep recentFullTurns un-trimmed and collapse sandbox link
   const meta = { title: "Recent Protect Test", dateStr: "2026-12-22 10:00 UTC" };
   const ultra = buildMarkdown(meta, msgs, PRESETS.ultra_compact, true);
   assert.equal(ultra.trimmedMsgs, 0);
-  assert.equal(PRESETS.ultra_compact.recentFullTurns, 2);
-  assert.match(ultra.md, /2 terbaru utuh/);
-  assert.match(ultra.md, /Konteks Terbaru \(2 turn — detail penuh\)/);
+  assert.equal(PRESETS.ultra_compact.recentFullTurns, 4);
+  assert.match(ultra.md, /4 terbaru utuh/);
+  assert.match(ultra.md, /Konteks Terbaru \(4 turn — detail penuh\)/);
 
   // When a user manually lowers protectLastAssistant, header labels must stay honest
   const manualTrim = buildMarkdown(
@@ -534,10 +534,27 @@ test("stripGenUiMarkup preserves space between adjacent alphanumeric text across
   assert.equal(res.text, "RC13.29 source integrity 534/534 PASS");
 });
 
-test("presets follow a smooth descending ladder with Upper Balance digesting earlier turns (v0.8.1)", () => {
+test("presets follow a smooth ~2x geometric ladder with refined names and both-role Brief tier (v0.8.2)", () => {
+  assert.equal(PRESETS.upper_balance.label, "Deep");
+  assert.equal(PRESETS.balanced.label, "Balanced");
+  assert.equal(PRESETS.lower_balance.label, "Compact");
+  assert.equal(PRESETS.ultra_compact.label, "Brief");
+
   assert.equal(PRESETS.upper_balance.digestEarlier, true);
-  assert.equal(PRESETS.upper_balance.recentFullTurns, 24);
-  assert.equal(PRESETS.balanced.recentFullTurns, 10);
-  assert.equal(PRESETS.lower_balance.recentFullTurns, 6);
-  assert.equal(PRESETS.ultra_compact.recentFullTurns, 2);
+  assert.equal(PRESETS.upper_balance.recentFullTurns, 36);
+  assert.equal(PRESETS.balanced.recentFullTurns, 18);
+  assert.equal(PRESETS.lower_balance.recentFullTurns, 8);
+  assert.equal(PRESETS.ultra_compact.recentFullTurns, 4);
+  assert.equal(PRESETS.ultra_compact.roleMode, "both");
+});
+
+test("buildPinnedStatusCard sorts versions descending within each prefix group (v0.8.2)", () => {
+  const turns = [
+    { role: "assistant", text: "Checkpoints RC13.24, RC13.25, RC13.28 selesai." },
+    { role: "assistant", text: "Baseline RC13.29 menuju target v1.0.0 (PASS 431/431)." },
+  ];
+  const card = buildPinnedStatusCard(turns, { lang: "en" });
+  const m = card.markdown.match(/\*\*Versions \/ Hashes:\*\* (.+)/);
+  assert.ok(m, "Versions / Hashes row should exist");
+  assert.equal(m[1], "RC13.29 · RC13.28 · RC13.25 · RC13.24 · v1.0.0");
 });

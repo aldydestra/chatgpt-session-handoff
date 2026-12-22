@@ -2,6 +2,11 @@
 
 All notable changes to **ChatGPT Session Handoff** are documented in this file.
 
+## v0.8.2 — Geometric ~2× 5-Tier Ladder, Refined Preset Names & Status Card Version Sort
+- Renamed the 5 preset labels for clearer hierarchy: `Full`, `Deep`, `Balanced`, `Compact`, and `Brief` (retaining internal keys for compatibility).
+- Re-proportioned the 5-tier ladder to an even ~2× geometric curve (`recentFullTurns`: `Deep` 36 with all code, `Balanced` 18 with all code, `Compact` 8 with 2 recent code blocks, `Brief` 4 with `roleMode: "both"` so the latest 2 User+Assistant exchanges stay intact for reliable AI handoff comprehension).
+- Sorted `Versions / Hashes` inside `buildPinnedStatusCard` by prefix group and descending numeric segments (e.g., `RC13.29 · RC13.28 · RC13.25 · RC13.24 · v1.0.0`).
+
 ## v0.8.1 — Balanced 5-Tier Preset Curve & GenUI Spacing Fix
 - Re-proportioned `Upper Balance` (`recentFullTurns: 24`, `digestEarlier: true`, `pinnedStatus: true`, `codeMode: "keep"`, `digestMaxChars: 280`) and `Balance` (`recentFullTurns: 10`, `codeRecent: 3`) in `src/core/utils.js` to eliminate the ~6× size cliff between `Upper Balance` and `Balance` (creating a smooth ~2× step-down across all 5 tiers).
 - Fixed missing word/number spacing when stripping adjacent GenUI tags in `stripGenUiTags` (`integrity534/534` → `integrity 534/534`, `tests19/19` → `tests 19/19`).

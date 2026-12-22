@@ -519,6 +519,36 @@ export function extractTurnDigest(text, maxChars = 200) {
   return result;
 }
 
+function sortVersionsForCard(versions) {
+  const prefixOrder = [];
+  const groups = new Map();
+  for (const v of versions) {
+    const m = String(v).match(/^([A-Za-z]+)(.*)$/);
+    const prefix = m ? m[1].toUpperCase() : "";
+    if (!groups.has(prefix)) {
+      prefixOrder.push(prefix);
+      groups.set(prefix, []);
+    }
+    groups.get(prefix).push(v);
+  }
+  const parseNums = (s) => (String(s).match(/\d+/g) || []).map(Number);
+  const sorted = [];
+  for (const prefix of prefixOrder) {
+    const list = groups.get(prefix).slice().sort((a, b) => {
+      const na = parseNums(a);
+      const nb = parseNums(b);
+      const len = Math.max(na.length, nb.length);
+      for (let k = 0; k < len; k++) {
+        const diff = (nb[k] || 0) - (na[k] || 0);
+        if (diff !== 0) return diff;
+      }
+      return String(b).localeCompare(String(a));
+    });
+    sorted.push(...list);
+  }
+  return sorted;
+}
+
 export function buildPinnedStatusCard(turns, options = {}) {
   const src = Array.isArray(turns) ? turns : [];
   if (!src.length) return { markdown: "", statusCount: 0, versionCount: 0 };
@@ -600,7 +630,7 @@ export function buildPinnedStatusCard(turns, options = {}) {
   const rows = [];
   if (versions.length || latestSha) {
     const label = isEn ? "Versions / Hashes" : "Versi / Hash";
-    const items = [...versions];
+    const items = sortVersionsForCard(versions);
     if (latestSha) items.push(`SHA-256: \`${latestSha}\``);
     rows.push(`- **${label}:** ${items.join(" · ")}`);
   }

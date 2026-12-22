@@ -1,4 +1,4 @@
-// ── ChatGPT Session Handoff v0.8.1 (Context Exporter + Selective Bulk) ──
+// ── ChatGPT Session Handoff v0.8.2 (Context Exporter + Selective Bulk) ──
 // Modular build: Two-Zone Handoff, GenUI/JSX Cleanup, 5-Tier Presets,
 //                Simple/Advanced Shadow DOM UI, ID/EN Toggle, Redactor,
 //                Selective Picker, Adaptive 429 Limiter, Resume Checkpoint,
@@ -38,8 +38,8 @@
     },
     upper_balance: {
       id: "upper_balance",
-      label: "Upper Balance",
-      description: "Handoff mendalam: status card + ringkas awal + 24 turn terbaru & semua kode utuh",
+      label: "Deep",
+      description: "Handoff mendalam: status card + ringkas awal + 36 turn terbaru & semua kode utuh",
       handoff: true,
       pinnedStatus: true,
       roleMode: "both",
@@ -48,9 +48,9 @@
       mergeAssistant: true,
       skipNarration: true,
       digestEarlier: true,
-      recentFullTurns: 24,
-      digestMaxChars: 280,
-      protectLastAssistant: 24,
+      recentFullTurns: 36,
+      digestMaxChars: 300,
+      protectLastAssistant: 36,
       lastN: "",
       codeMode: "keep",
       codeRecent: 6,
@@ -62,8 +62,8 @@
     },
     balanced: {
       id: "balanced",
-      label: "Balance",
-      description: "Seimbang harian: status card + ringkas awal + 10 turn terbaru utuh, kode 3 turn terakhir",
+      label: "Balanced",
+      description: "Seimbang harian: status card + ringkas awal + 18 turn terbaru & semua kode utuh",
       handoff: true,
       pinnedStatus: true,
       roleMode: "both",
@@ -72,22 +72,22 @@
       mergeAssistant: true,
       skipNarration: true,
       digestEarlier: true,
-      recentFullTurns: 10,
-      digestMaxChars: 220,
-      protectLastAssistant: 10,
+      recentFullTurns: 18,
+      digestMaxChars: 240,
+      protectLastAssistant: 18,
       lastN: "",
-      codeMode: "recent",
-      codeRecent: 3,
+      codeMode: "keep",
+      codeRecent: 4,
       codeLines: 20,
-      trimEnabled: true,
-      trimChars: 2500,
+      trimEnabled: false,
+      trimChars: 3000,
       trimMode: "head_tail",
       trimAssistantOnly: true,
     },
     lower_balance: {
       id: "lower_balance",
-      label: "Lower Balance",
-      description: "Status card + ringkas konteks awal + 6 turn terbaru mendalam, kode 1 turn terakhir",
+      label: "Compact",
+      description: "Ringkas terarah: status card + ringkas awal + 8 turn terbaru utuh, kode 2 turn terakhir",
       handoff: true,
       pinnedStatus: true,
       roleMode: "both",
@@ -96,39 +96,39 @@
       mergeAssistant: true,
       skipNarration: true,
       digestEarlier: true,
-      recentFullTurns: 6,
-      digestMaxChars: 170,
-      protectLastAssistant: 6,
+      recentFullTurns: 8,
+      digestMaxChars: 200,
+      protectLastAssistant: 8,
       lastN: "",
       codeMode: "recent",
-      codeRecent: 1,
-      codeLines: 16,
+      codeRecent: 2,
+      codeLines: 18,
       trimEnabled: true,
-      trimChars: 1500,
+      trimChars: 2000,
       trimMode: "head_tail",
       trimAssistantOnly: true,
     },
     ultra_compact: {
       id: "ultra_compact",
-      label: "Ultra-Compact",
-      description: "Efisiensi maksimal: Assistant-only, status card + ringkas awal + 2 turn terbaru dilindungi",
+      label: "Brief",
+      description: "Super ringkas siap lanjut: status card + ringkas awal + 4 turn (User+Assistant) & kode terbaru",
       handoff: true,
       pinnedStatus: true,
-      roleMode: "assistant_only",
+      roleMode: "both",
       stripGenUi: true,
       collapseSandbox: true,
       mergeAssistant: true,
       skipNarration: true,
       digestEarlier: true,
-      recentFullTurns: 2,
-      digestMaxChars: 140,
-      protectLastAssistant: 2,
+      recentFullTurns: 4,
+      digestMaxChars: 160,
+      protectLastAssistant: 4,
       lastN: "",
       codeMode: "recent",
       codeRecent: 1,
-      codeLines: 12,
+      codeLines: 14,
       trimEnabled: true,
-      trimChars: 1200,
+      trimChars: 1500,
       trimMode: "head_tail",
       trimAssistantOnly: true,
     },
@@ -1127,6 +1127,36 @@
     }
     return result;
   }
+
+  function sortVersionsForCard(versions) {
+    const prefixOrder = [];
+    const groups = new Map();
+    for (const v of versions) {
+      const m = String(v).match(/^([A-Za-z]+)(.*)$/);
+      const prefix = m ? m[1].toUpperCase() : "";
+      if (!groups.has(prefix)) {
+        prefixOrder.push(prefix);
+        groups.set(prefix, []);
+      }
+      groups.get(prefix).push(v);
+    }
+    const parseNums = (s) => (String(s).match(/\d+/g) || []).map(Number);
+    const sorted = [];
+    for (const prefix of prefixOrder) {
+      const list = groups.get(prefix).slice().sort((a, b) => {
+        const na = parseNums(a);
+        const nb = parseNums(b);
+        const len = Math.max(na.length, nb.length);
+        for (let k = 0; k < len; k++) {
+          const diff = (nb[k] || 0) - (na[k] || 0);
+          if (diff !== 0) return diff;
+        }
+        return String(b).localeCompare(String(a));
+      });
+      sorted.push(...list);
+    }
+    return sorted;
+  }
   function buildPinnedStatusCard(turns, options = {}) {
     const src = Array.isArray(turns) ? turns : [];
     if (!src.length) return { markdown: "", statusCount: 0, versionCount: 0 };
@@ -1208,7 +1238,7 @@
     const rows = [];
     if (versions.length || latestSha) {
       const label = isEn ? "Versions / Hashes" : "Versi / Hash";
-      const items = [...versions];
+      const items = sortVersionsForCard(versions);
       if (latestSha) items.push(`SHA-256: \`${latestSha}\``);
       rows.push(`- **${label}:** ${items.join(" · ")}`);
     }
@@ -2870,7 +2900,7 @@
           <div class="header">
             <div class="title-wrap">
               <h2 id="cge-title">ChatGPT Session Handoff</h2>
-              <span class="badge">v0.8.1 · Shadow DOM</span>
+              <span class="badge">v0.8.2 · Shadow DOM</span>
             </div>
             <div class="header-actions">
               <div class="lang-toggle" role="group" aria-label="Language">
