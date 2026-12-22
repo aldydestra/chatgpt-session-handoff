@@ -18,11 +18,11 @@ Semuanya berjalan di dalam tab `chatgpt.com` tempat Anda sudah login—tanpa bac
 |---|---|
 | ![Active Chat Handoff (ID)](docs/screenshots/active-chat-id.png) | ![Selective Bulk (ID)](docs/screenshots/selective-bulk-id.png) |
 
-| Active Chat + Preview — EN | Selective Bulk — EN |
+| Active Chat + Advanced Settings — EN | Selective Bulk — EN |
 |---|---|
-| ![Active Chat Preview (EN)](docs/screenshots/active-chat-en-preview.png) | ![Selective Bulk (EN)](docs/screenshots/selective-bulk-en.png) |
+| ![Active Chat Advanced Settings (EN)](docs/screenshots/active-chat-en-preview.png) | ![Selective Bulk (EN)](docs/screenshots/selective-bulk-en.png) |
 
-*Tangkapan layar diambil dari v0.6.3 di `chatgpt.com`. Versi v0.7.0–v0.8.2 menambahkan bar preset 5 tier (`Full` / `Deep` / `Balanced` / `Compact` / `Brief`), tata letak panel **Simple / Advanced**, serta **Pinned Checkpoint Status Card**.*
+*Tangkapan layar diambil dari **v0.8.2** di `chatgpt.com` (dipertajam 2× agar teks jelas), menampilkan bar preset 5 tier (`Full` / `Deep` / `Balanced` / `Compact` / `Brief`), **Pengaturan Lanjutan (Advanced)** dengan **Handoff Dua Zona** & **Status Checkpoint Utama**, serta tab **Selective Bulk** dalam bahasa **ID** dan **EN**.*
 
 ## Mulai Cepat
 

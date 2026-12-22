@@ -18,11 +18,11 @@ English | [Bahasa Indonesia](README.id.md)
 |---|---|
 | ![Active Chat Handoff (ID)](docs/screenshots/active-chat-id.png) | ![Selective Bulk (ID)](docs/screenshots/selective-bulk-id.png) |
 
-| Active Chat + Preview — EN | Selective Bulk — EN |
+| Active Chat + Advanced Settings — EN | Selective Bulk — EN |
 |---|---|
-| ![Active Chat Preview (EN)](docs/screenshots/active-chat-en-preview.png) | ![Selective Bulk (EN)](docs/screenshots/selective-bulk-en.png) |
+| ![Active Chat Advanced Settings (EN)](docs/screenshots/active-chat-en-preview.png) | ![Selective Bulk (EN)](docs/screenshots/selective-bulk-en.png) |
 
-*Screenshots captured from v0.6.3 on `chatgpt.com`. Versions v0.7.0–v0.8.2 introduced the 5-tier preset bar (`Full` / `Deep` / `Balanced` / `Compact` / `Brief`), the collapsible **Simple / Advanced** panel layout, and the **Pinned Checkpoint Status Card**.*
+*Screenshots captured from **v0.8.2** on `chatgpt.com` (2× sharpened for readability), showing the 5-tier preset bar (`Full` / `Deep` / `Balanced` / `Compact` / `Brief`), expanded **Advanced Settings** with **Two-Zone Handoff** & **Pinned Checkpoint Status Card**, and the **Selective Bulk** tab in both **ID** and **EN**.*
 
 ## Getting Started
 
