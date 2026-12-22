@@ -1,6 +1,8 @@
 # ChatGPT Session Handoff
 
-**Token-saving context exporter for active ChatGPT sessions and crash-proof selective bulk backups.**
+Export your ChatGPT conversations directly from your browser as **Markdown + JSON** (single active session or selective bulk **ZIP / local folder**), with built-in **token-saving filters** for continuing long chats in a new session or another AI.
+
+Runs directly on `chatgpt.com` (same-origin) — no Cloudflare blocks, no manual token copy-paste, and compatible with Personal, Business/Team, and Enterprise accounts (including SSO/Okta).
 
 [![CI](https://github.com/aldydestra/chatgpt-session-handoff/actions/workflows/ci.yml/badge.svg)](https://github.com/aldydestra/chatgpt-session-handoff/actions/workflows/ci.yml)
 ![Version](https://img.shields.io/badge/version-v0.6.4-10a37f)
@@ -9,6 +11,14 @@
 English | [Bahasa Indonesia](README.id.md)
 
 **100% client-side · Zero telemetry · No external servers · `@grant none`**
+
+## What's Exported
+
+- **Markdown (`.md`)** — Clean, readable conversation transcript following the active branch (`current_node → parent`), ready to copy to clipboard, preview inline, or hand off to a new chat session.
+- **JSON (`.json`)** — Raw conversation payload from the ChatGPT API (available in single-chat mode and optional in bulk mode).
+- **Local Folder / Batch ZIP** — Export selected conversations directly to a folder on disk (Chromium) or as non-overlapping fixed-size ZIP parts (`part-01.zip`, `part-02.zip`, …).
+
+*(Need the original script's HTML viewer and image/attachment downloads? The unmodified upstream script is preserved in [`upstream/chatgpt-exporter-original.js`](upstream/chatgpt-exporter-original.js).)*
 
 ## Screenshots
 
@@ -22,37 +32,57 @@ English | [Bahasa Indonesia](README.id.md)
 
 *Screenshots captured from running v0.6.3 on `chatgpt.com` (header branding and remaining EN labels were synced in v0.6.4).*
 
-## Install (No DevTools Required)
+## Install
 
-### Userscript (Recommended)
+### Option 1: Userscript (Recommended, No DevTools)
 
 1. Install **Tampermonkey** or **Violentmonkey** for your browser.
 2. [**Install `chatgpt-session-handoff.user.js`**](https://raw.githubusercontent.com/aldydestra/chatgpt-session-handoff/main/dist/chatgpt-session-handoff.user.js) (automatic updates enabled via GitHub).
 3. Open [chatgpt.com](https://chatgpt.com) and click the **↓ Session Handoff** button in the bottom-right corner.
 
-### Browser Console (No Extension)
+### Option 2: Browser Console (No Extension)
 
-1. Open [chatgpt.com](https://chatgpt.com).
-2. Press `F12` → **Console**.
-3. Paste the contents of [`dist/chatgpt-session-handoff.js`](dist/chatgpt-session-handoff.js) and press **Enter**.
+1. Go to [chatgpt.com](https://chatgpt.com) and log in.
+2. Open DevTools (`F12`, or `Cmd+Option+J` on macOS Chrome / `Cmd+Option+K` on Firefox) → **Console**.
+3. Copy-paste the contents of [`dist/chatgpt-session-handoff.js`](dist/chatgpt-session-handoff.js) and press **Enter**.
+4. The exporter modal opens immediately over the page.
 
-## Why This Tool?
+## Output Structure
 
-Common browser exporters often fail when libraries grow past a few hundred conversations. **ChatGPT Session Handoff** is built around those exact pain points:
+**Single Active Chat** downloads individual files directly:
 
-| Common Issue | How It Is Handled |
+```text
+<conversation_title>_<short_id>.md
+<conversation_title>_<short_id>.json
+```
+
+**Selective Bulk** writes the same folder layout whether using **Local Folder Streaming** or **Batch ZIP** (`chatgpt-export-part-01.zip`, `chatgpt-export-part-02.zip`, …):
+
+```text
+markdown/
+  <conversation_title>_<short_id>.md
+json/                                   # Optional raw API JSON
+  <conversation_title>_<short_id>.json
+```
+
+## How It Works
+
+1. **Same-origin authentication:** Runs inside the open `chatgpt.com` tab and automatically fetches a short-lived `accessToken` from `/api/auth/session` using your existing browser session.
+2. **Active-branch & list fetching:**
+   - *Active Chat* reads `/backend-api/conversation/<id>` and walks backward from `current_node → parent` so abandoned edit/regenerate branches are excluded.
+   - *Selective Bulk* loads Active or Archived conversation lists (`is_archived=true`), accepts manually pasted URLs/IDs, and throttles requests with an adaptive HTTP 429 rate limiter (`Retry-After`, exponential backoff + jitter, Pause/Resume/Cancel).
+3. **Token-saving & privacy pipeline:** Applies optional code-fence filtering (`keep`, `recent`, `truncate`, `strip`), long-output trimming (`head_tail`, `head`, `drop`), and local regex redaction for API keys, JWTs, Bearer tokens, `.env` secrets, and email addresses.
+4. **Crash-proof saving:** Writes files one-by-one straight to disk via the File System Access API on Chromium, or flushes independent batch ZIPs with buffer resets after each batch so memory stays bounded. A `localStorage` checkpoint records completed IDs so interrupted runs can resume.
+
+## Key Enhancements Over Standard Exporters
+
+| Common Issue | How ChatGPT Session Handoff Handles It |
 |---|---|
 | **Browser crashes at 100% / growing batch ZIPs** | **Local Folder Streaming** writes files directly to disk (near-constant RAM). The **Fixed Batch ZIP** fallback clears its buffer after every batch (`part-01.zip`, `part-02.zip`, …) and delays `URL.revokeObjectURL`. |
-| **HTTP 429 rate limits & all-or-nothing export** | **Selective Conversation Picker** (search, Active/Archived toggle, manual URL/ID paste), **Adaptive 429 Rate Limiter** (`Retry-After`, exponential backoff + jitter, Pause/Resume/Cancel), and `localStorage` **Resume Checkpoint**. |
-| **Locked Chats missing from listings** | OpenAI hides PIN-protected Locked Chats from standard list/search APIs. Unlock the vault in your browser and paste the conversation URL or ID manually in the *Selective Bulk* tab. |
-
-## Features
-
-- **Active Session Handoff** — Exports only the active branch (`current_node → parent`), dropping abandoned edit/regenerate branches, with 1-click presets (*Balanced Handoff*, *Coding Debug*, *Ultra-Compact*), code-fence filtering, long-output trimming, live token-savings estimate, preview pane, Copy Markdown, `.md`, and `.json`.
-- **Selective Bulk Exporter** — Load Active and Archived conversations separately, filter by title or ID, track completed sessions with a persistent checkpoint, and pause/resume/cancel at any time.
-- **Optional Secret & Email Redactor** — Locally masks common API keys (OpenAI, Anthropic, GitHub, Google, AWS, Stripe, Slack), JWTs, Bearer tokens, `.env` secrets, and email addresses before copying or exporting Markdown.
-- **Shadow DOM UI + `ID`/`EN` Toggle** — Isolated from page CSS so checkboxes and dropdowns render cleanly, with an instant Indonesian/English language switch in the header.
-- **Zero Background Overhead** — The floating launcher makes zero network requests until you click it.
+| **HTTP 429 rate limits & all-or-nothing export** | **Selective Conversation Picker** (search, Active/Archived toggle, manual URL/ID paste), **Adaptive 429 Rate Limiter**, and `localStorage` **Resume Checkpoint**. |
+| **Context limits when continuing a chat** | Active-branch extraction, 1-click presets (*Balanced Handoff*, *Coding Debug*, *Ultra-Compact*), code/output filters, and live token-savings estimate. |
+| **Sensitive data in copied chats** | Optional local secret/token/email redactor masks common credentials before copying or exporting Markdown. |
+| **UI broken by page CSS** | Rendered inside an isolated Shadow DOM with an instant **`ID`/`EN`** language toggle. |
 
 ## Browser Support
 
@@ -62,9 +92,22 @@ Common browser exporters often fail when libraries grow past a few hundred conve
 | Selective Bulk + Fixed Batch ZIP | Supported | Supported |
 | Local Folder Streaming (File System Access API) | Supported | Uses Fixed Batch ZIP fallback |
 
+## Troubleshooting
+
+| Problem | Solution |
+|---|---|
+| **No button or modal appears** | Confirm you are logged in on `https://chatgpt.com` (not a different domain), then refresh the page. |
+| **HTTP 429 (Too Many Requests)** | Let the adaptive limiter wait and retry automatically, or pause/cancel and resume later using the saved checkpoint. |
+| **Export interrupted midway** | Re-open *Selective Bulk*, reload the list, click **Unexported**, and keep **Skip already exported chats from checkpoint** checked. |
+| **Locked Chats missing from the list** | PIN-protected Locked Chats are excluded from standard list/search APIs. Unlock them in your browser and paste their `/c/<id>` URLs or IDs manually in *Selective Bulk*. |
+| **Local Folder Streaming unavailable** | Non-Chromium browsers (Firefox/Safari) automatically fall back to **Batch ZIP (Fixed Anti-Leak)**. |
+| **Session / token error (401)** | Your short-lived session token expired. Refresh `chatgpt.com` and run the exporter again. |
+| **Not on a `/c/<id>` page** | *Active Chat* requires an open conversation URL. Switch to the **Selective Bulk** tab to load and export conversations from anywhere on `chatgpt.com`. |
+
 ## Known Limitations
 
 - **Locked Chats:** PIN-protected chats are excluded from standard list/search endpoints; use manual URL/ID paste after unlocking them in your browser.
+- **No media/HTML bundling in the modular UI:** Currently focuses on fast Markdown/JSON export and token-saving handoffs. For raw HTML viewer and image/file downloads, see [`upstream/chatgpt-exporter-original.js`](upstream/chatgpt-exporter-original.js).
 - **Secret Redactor:** Pattern-based regex masking is best-effort. Always review exported content before sharing publicly.
 - **Web Endpoints:** Relies on ChatGPT's internal `/backend-api/` responses, which may change over time.
 
@@ -104,4 +147,4 @@ See [`CONTRIBUTING.md`](CONTRIBUTING.md) if you plan to open a pull request.
 
 ## Credits
 
-Built on top of [`@ocombe`'s ChatGPT Conversation Exporter gist](https://gist.github.com/ocombe/1d7604bd29a91ceb716304ef8b5aa4b5) (kept unmodified in [`upstream/`](upstream/)). The upstream gist does not specify a license; see [`CREDITS.md`](CREDITS.md) for full attribution and community issue references.
+Built on top of [`@ocombe`'s ChatGPT Conversation Exporter gist](https://gist.github.com/ocombe/1d7604bd29a91ceb716304ef8b5aa4b5) (preserved unmodified in [`upstream/`](upstream/)). The upstream gist does not specify a license; see [`CREDITS.md`](CREDITS.md) for full attribution and community references.
