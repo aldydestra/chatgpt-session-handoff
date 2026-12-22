@@ -1,16 +1,16 @@
 # ChatGPT Session Handoff
 
-Continue long ChatGPT threads in a fresh session without burning context tokens, or back up hundreds of selected conversations straight from your browser without freezing the tab.
+Continue long ChatGPT threads in a fresh session without burning context tokens—using a deterministic **Pinned Checkpoint Status Card**, **Two-Zone Handoff**, and a smooth **~2× 5-tier preset ladder** (`Full`, `Deep`, `Balanced`, `Compact`, `Brief`)—or back up hundreds of selected conversations straight from your browser without freezing the tab.
 
-Everything runs inside your logged-in `chatgpt.com` tab—no external backend, no tracking, and no manual token hunting. Personal and workspace accounts (Business, Team, Enterprise, SSO) work the same way.
+Everything runs inside your logged-in `chatgpt.com` tab—no external backend, no extra LLM calls, no tracking, and no manual token hunting. Personal and workspace accounts (Business, Team, Enterprise, SSO) work the same way.
 
 [![CI](https://github.com/aldydestra/chatgpt-session-handoff/actions/workflows/ci.yml/badge.svg)](https://github.com/aldydestra/chatgpt-session-handoff/actions/workflows/ci.yml)
-![Version](https://img.shields.io/badge/version-v0.6.4-10a37f)
+![Version](https://img.shields.io/badge/version-v0.8.2-10a37f)
 ![Privacy](https://img.shields.io/badge/privacy-100%25_client--side-blue)
 
 English | [Bahasa Indonesia](README.id.md)
 
-**Client-side only · Zero telemetry · `@grant none`**
+**Client-side only · Zero telemetry · `@grant none` · Zero dependencies**
 
 ## Preview
 
@@ -22,7 +22,7 @@ English | [Bahasa Indonesia](README.id.md)
 |---|---|
 | ![Active Chat Preview (EN)](docs/screenshots/active-chat-en-preview.png) | ![Selective Bulk (EN)](docs/screenshots/selective-bulk-en.png) |
 
-*Captured from v0.6.3 on `chatgpt.com` (header branding and remaining EN labels were updated in v0.6.4).*
+*Screenshots captured from v0.6.3 on `chatgpt.com`. Versions v0.7.0–v0.8.2 introduced the 5-tier preset bar (`Full` / `Deep` / `Balanced` / `Compact` / `Brief`), the collapsible **Simple / Advanced** panel layout, and the **Pinned Checkpoint Status Card**.*
 
 ## Getting Started
 
@@ -39,24 +39,41 @@ English | [Bahasa Indonesia](README.id.md)
 
 ## Two Workflows, One Panel
 
-- **Active Chat (Handoff)** — Grabs only the conversation thread you are currently viewing, lets you trim code blocks or long assistant replies with 1-click presets (*Balanced Handoff*, *Coding Debug*, *Ultra-Compact*), shows live token savings, and gives you **Copy Markdown**, a preview pane, or direct downloads (`<title>_<id>.md` and `<title>_<id>.json`).
-- **Selective Bulk** — Loads Active and Archived conversation lists separately (or takes pasted `/c/<id>` URLs and raw IDs), lets you search and tick exactly what you want, and saves everything into:
+- **Active Chat (Handoff)** — Captures only the active branch of the thread you are viewing, compresses earlier turns into high-signal takeaways while preserving recent turns at full depth, pins a deterministic **Checkpoint Status Card** at the top, strips noisy GenUI/JSX markup, shows live character & token savings, and gives you **Copy Markdown**, a live preview pane, or direct downloads (`<title>_<id>.md` and `<title>_<id>.json`).
+- **Selective Bulk** — Loads Active and Archived conversation lists separately (or accepts pasted `/c/<id>` URLs and raw UUIDs), lets you search and tick exactly what you want, optionally applies your active handoff/redactor settings, and saves everything into:
   - `markdown/<title>_<id>.md` (filtered or full transcript)
   - `json/<title>_<id>.json` *(optional raw API snapshot)*
-  
-  Files are streamed straight to a folder on disk in Chromium browsers, or split into standalone archives (`chatgpt-export-part-01.zip`, `part-02.zip`, …) everywhere else.
+
+  Files stream straight to a local folder in Chromium browsers, or split into standalone archives (`chatgpt-export-part-01.zip`, `part-02.zip`, …) everywhere else.
+
+## 5-Tier Handoff Presets (~2× Geometric Ladder)
+
+Each step down from `Full` to `Brief` trims transcript size along a balanced **~2× geometric curve** (~1.87×–2.34× per tier), eliminating steep size cliffs so every preset covers a distinct context budget:
+
+| Tier | Mode & Roles | Status Card | Context Depth | Code Blocks | Long-Output Trim | Best For |
+|---|---|---|---|---|---|---|
+| **Full** | Raw archive (`User + Assistant`) | Off | All turns untouched | Keep all | Off | Complete backups & verbatim transcripts |
+| **Deep** | Two-Zone (`User + Assistant`) | On | **36 recent turns** full + earlier digest (300 chars/turn) | Keep all | Off | Complex debugging & long architecture threads |
+| **Balanced** | Two-Zone (`User + Assistant`) | On | **18 recent turns** full + earlier digest (240 chars/turn) | Keep all | Off | Everyday session continuation *(default)* |
+| **Compact** | Two-Zone (`User + Assistant`) | On | **8 recent turns** full + earlier digest (200 chars/turn) | Last **2** code turns | Head+tail @ 2,000 chars | Tighter context windows & focused handoffs |
+| **Brief** | Two-Zone (`User + Assistant`) | On | **4 recent turns** (2 User+Assistant exchanges) + earlier digest (160 chars/turn) | Latest **1** code turn | Head+tail @ 1,500 chars | Ultra-lightweight handoff ready for any AI |
+
+All four optimized tiers (`Deep`, `Balanced`, `Compact`, `Brief`) automatically enable GenUI/JSX & SVG stripping, dead `sandbox:/` link collapsing, consecutive Assistant turn merging, intermediate narration skipping, and protection of recent turns against premature trimming.
 
 ## Designed Around Real Pain Points
 
-- **No memory spikes or 100% ZIP freezes** — Direct folder writing keeps RAM flat on large archives; batch ZIP mode flushes and clears its buffer after every chunk and releases object URLs asynchronously.
-- **Built for HTTP 429 limits** — An adaptive request limiter respects `Retry-After`, backs off with jitter, and pairs with **Pause / Resume / Cancel** controls plus a `localStorage` checkpoint so interrupted jobs pick up where they stopped.
-- **Optional local redaction** — Before copying or saving Markdown, toggle masking for common API keys (OpenAI, Anthropic, GitHub, Google, AWS, Stripe, Slack), JWTs, Bearer tokens, `.env` secrets, and email addresses.
-- **Clean, bilingual UI** — Lives inside an isolated Shadow DOM (preventing host CSS from hiding checkboxes or breaking selects) with an instant **`ID`/`EN`** switch in the header.
-- **Idle-friendly launcher** — The floating button sits quietly until clicked; zero API calls fire on page load.
+- **Deterministic Pinned Checkpoint Status Card** — Extracts sorted version/RC tags (grouped by prefix and ordered descending, e.g., `RC13.29 · RC13.28 · RC13.25 · RC13.24 · v1.0.0`), truncated `SHA-256` checksums, strongest recent gate statuses (`PASS`, `BLOCKED`, `PENDING`, `FAIL`), and the latest Assistant checkpoint heading & summary directly from the transcript—no external AI calls required.
+- **Two-Zone Context Compression** — Earlier turns are condensed into extractive takeaways that prioritize concrete decisions, gate statuses, and metrics (skipping boilerplate progress narration, table headers, and dead download labels), while recent turns remain intact at full depth.
+- **Zero-Loss GenUI/JSX, SVG & Template Cleanup** — A quote- and brace-aware parser strips ChatGPT layout markup (`<row>`, `<box>`, `<card>`, `<grid>`, `<Chart>`, `<AsyncImage>`, `{#each}`, `{#if}`, `{@body}`, inline `<svg>`, JSX arrow functions, and residual `{...}` template interpolations) outside fenced code blocks while preserving word/number spacing and leaving code examples untouched.
+- **No memory spikes or 100% ZIP freezes** — Direct folder writing keeps RAM flat on large archives; fixed batch ZIP mode flushes and resets its buffer after every chunk and releases object URLs asynchronously.
+- **Built for HTTP 429 limits** — An adaptive request limiter respects `Retry-After`, backs off exponentially with jitter, and pairs with **Pause / Resume / Cancel** controls plus a `localStorage` checkpoint so interrupted bulk jobs resume right where they stopped.
+- **Built-in & Custom Local Redaction** — Before copying or saving Markdown, toggle local masking for API keys (OpenAI, Anthropic, GitHub, Google, AWS, Stripe, Slack), JWTs, Bearer tokens, `.env` secrets, and email addresses, plus an optional **Custom Redact List** (comma or newline separated terms replaced with `[REDACTED_CUSTOM]`).
+- **Clean Simple / Advanced Bilingual UI** — Runs inside an isolated Shadow DOM (preventing host CSS from hiding checkboxes or breaking selects). Keeps the default view uncluttered with the 5 preset pills, Redactor toggle, and live token stats, while tucking granular filters under **Advanced Settings**—complete with an instant **`ID`/`EN`** switch in the header.
+- **Idle-friendly launcher** — The floating userscript button sits quietly until clicked; zero network requests fire on page load.
 
 ## Under the Hood
 
-When triggered on `chatgpt.com`, the script reads your active session token directly from `/api/auth/session`, pulls conversation trees from `/backend-api/conversation/<id>`, and traces the live branch backward from `current_node` to `parent` so discarded edits and regenerations stay out of your handoff. Filtering, redaction, and packaging all happen in browser memory (or straight to your chosen local folder).
+When triggered on `chatgpt.com`, the script reads your active session token from `/api/auth/session`, pulls conversation trees from `/backend-api/conversation/<id>`, and traces the live branch backward from `current_node` to `parent` so discarded edits and regenerations stay out of your handoff. From there, everything runs locally in browser memory: GenUI/template cleanup → consecutive Assistant turn merging & narration filtering → Pinned Status Card + Two-Zone digest → code/length filters → optional redaction → copy, download, or folder/ZIP packaging.
 
 ## Browser Support & Limits
 
@@ -81,10 +98,10 @@ When triggered on `chatgpt.com`, the script reads your active session token dire
 <details>
 <summary><strong>Local Build & Repository Layout</strong></summary>
 
-Needs **Node.js 18+** (no external packages required).
+Needs **Node.js 18+** (zero external packages required).
 
 ```bash
-npm test       # Run unit tests (node:test)
+npm test       # Run 28 unit tests (node:test)
 npm run build  # Emit dist/*.js, dist/*.user.js, and bookmarklet
 ```
 
@@ -95,12 +112,16 @@ chatgpt-session-handoff/
 │   ├── chatgpt-session-handoff.js
 │   ├── chatgpt-session-handoff.user.js
 │   └── chatgpt-session-handoff.bookmarklet.txt
-├── docs/screenshots/
+├── docs/
+│   ├── GITHUB_REPO_GUIDE.md
+│   ├── HANDOFF_CONTEXT.md
+│   ├── UI_TEST_NOTES.md
+│   └── screenshots/
 ├── scripts/
 │   └── build.mjs
 ├── src/
 │   ├── index.js
-│   ├── core/          # api, branch, checkpoint, code-filter, i18n, markdown, output-trim, rate-limiter, redactor, utils
+│   ├── core/          # api, branch, checkpoint, code-filter, context-optimizer, i18n, markdown, output-trim, rate-limiter, redactor, utils
 │   ├── exporters/     # batch-zip, folder-stream
 │   └── ui/            # modal-shadow, styles
 ├── tests/
