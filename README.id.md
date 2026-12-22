@@ -1,8 +1,8 @@
 # ChatGPT Session Handoff
 
-Ekspor percakapan ChatGPT langsung dari browser sebagai **Markdown + JSON** (1 sesi aktif atau backup massal selektif ke **ZIP / folder lokal**), dilengkapi **filter hemat token** untuk melanjutkan obrolan panjang di sesi baru atau AI lain.
+Lanjutkan obrolan panjang ChatGPT di sesi baru tanpa membuang kuota token, atau cadangkan ratusan percakapan pilihan langsung dari browser tanpa membuat tab hang.
 
-Berjalan langsung di `chatgpt.com` (*same-origin*) — bebas blokir Cloudflare, tanpa salin token manual, dan mendukung akun Personal, Business/Team, maupun Enterprise (termasuk SSO/Okta).
+Semuanya berjalan di dalam tab `chatgpt.com` tempat Anda sudah login—tanpa backend eksternal, tanpa pelacakan, dan tanpa menyalin token manual. Akun personal maupun workspace (Business, Team, Enterprise, SSO) bekerja dengan cara yang sama.
 
 [![CI](https://github.com/aldydestra/chatgpt-session-handoff/actions/workflows/ci.yml/badge.svg)](https://github.com/aldydestra/chatgpt-session-handoff/actions/workflows/ci.yml)
 ![Versi](https://img.shields.io/badge/version-v0.6.4-10a37f)
@@ -10,17 +10,9 @@ Berjalan langsung di `chatgpt.com` (*same-origin*) — bebas blokir Cloudflare, 
 
 [English](README.md) | Bahasa Indonesia
 
-**100% lokal di browser · Tanpa telemetri · Tanpa server eksternal · `@grant none`**
+**100% lokal di browser · Tanpa telemetri · `@grant none`**
 
-## Apa yang Diekspor
-
-- **Markdown (`.md`)** — Teks percakapan bersih mengikuti *active branch* (`current_node → parent`), siap disalin ke clipboard, dipratinjau, atau dipakai sebagai konteks sesi baru.
-- **JSON (`.json`)** — Data mentah percakapan langsung dari API ChatGPT (tersedia di mode *Active Chat* dan opsional di mode *Selective Bulk*).
-- **Folder Lokal / Batch ZIP** — Simpan percakapan pilihan langsung ke folder disk (Chromium) atau sebagai potongan ZIP tetap anti-bocor memori (`part-01.zip`, `part-02.zip`, …).
-
-*(Membutuhkan viewer HTML dan unduhan file/gambar dari skrip asli? Salinan utuh tanpa modifikasi tersedia di [`upstream/chatgpt-exporter-original.js`](upstream/chatgpt-exporter-original.js).)*
-
-## Tampilan Aplikasi
+## Tampilan
 
 | Active Chat (Handoff) — ID | Selective Bulk — ID |
 |---|---|
@@ -30,87 +22,62 @@ Berjalan langsung di `chatgpt.com` (*same-origin*) — bebas blokir Cloudflare, 
 |---|---|
 | ![Active Chat Preview (EN)](docs/screenshots/active-chat-en-preview.png) | ![Selective Bulk (EN)](docs/screenshots/selective-bulk-en.png) |
 
-*Tangkapan layar diambil dari v0.6.3 di `chatgpt.com` (judul header dan sisa label EN diselaraskan di v0.6.4).*
+*Diambil dari v0.6.3 di `chatgpt.com` (judul header dan sisa label EN diselaraskan di v0.6.4).*
 
-## Instalasi
+## Mulai Cepat
 
-### Opsi 1: Userscript (Direkomendasikan, Tanpa DevTools)
+### Userscript (Pemakaian Harian)
 
 1. Pasang **Tampermonkey** atau **Violentmonkey** di browser Anda.
-2. [**Pasang `chatgpt-session-handoff.user.js`**](https://raw.githubusercontent.com/aldydestra/chatgpt-session-handoff/main/dist/chatgpt-session-handoff.user.js) (auto-update aktif dari GitHub).
-3. Buka [chatgpt.com](https://chatgpt.com), lalu klik tombol **↓ Session Handoff** di pojok kanan bawah.
+2. Buka [**`chatgpt-session-handoff.user.js`**](https://raw.githubusercontent.com/aldydestra/chatgpt-session-handoff/main/dist/chatgpt-session-handoff.user.js) lalu klik **Install** (otomatis terbarui dari GitHub).
+3. Buka [chatgpt.com](https://chatgpt.com) dan tekan tombol **↓ Session Handoff** di pojok kanan bawah kapan pun dibutuhkan.
 
-### Opsi 2: Browser Console (Tanpa Ekstensi)
+### Jalankan lewat Console (Tanpa Ekstensi)
 
-1. Buka [chatgpt.com](https://chatgpt.com) dan login.
-2. Buka DevTools (`F12`, atau `Cmd+Option+J` di Chrome macOS / `Cmd+Option+K` di Firefox) → tab **Console**.
-3. Tempel isi [`dist/chatgpt-session-handoff.js`](dist/chatgpt-session-handoff.js) lalu tekan **Enter**.
-4. Modal exporter langsung muncul di atas halaman.
+1. Saat sudah login di [chatgpt.com](https://chatgpt.com), buka JavaScript Console (`F12` → **Console**).
+2. Tempel isi [`dist/chatgpt-session-handoff.js`](dist/chatgpt-session-handoff.js) lalu tekan **Enter** untuk langsung membuka panel.
 
-## Struktur Output
+## Dua Alur Kerja dalam Satu Panel
 
-**Active Chat (1 sesi)** mengunduh file secara langsung:
+- **Active Chat (Handoff)** — Mengambil hanya alur aktif percakapan yang sedang dibuka, memangkas blok kode atau jawaban panjang lewat preset 1-klik (*Balanced Handoff*, *Coding Debug*, *Ultra-Compact*), menampilkan estimasi hemat token live, serta menyediakan **Copy Markdown**, panel pratinjau, atau unduhan langsung (`<judul>_<id>.md` dan `<judul>_<id>.json`).
+- **Selective Bulk** — Memuat daftar percakapan Active dan Archived secara terpisah (atau menerima tempelan URL `/c/<id>` dan ID manual), memungkinkan pencarian serta pemilihan spesifik, lalu menyimpan hasil ke:
+  - `markdown/<judul>_<id>.md` (terfilter atau utuh)
+  - `json/<judul>_<id>.json` *(opsional, salinan mentah API)*
 
-```text
-<judul_percakapan>_<id_singkat>.md
-<judul_percakapan>_<id_singkat>.json
-```
+  File ditulis langsung ke folder lokal pada browser Chromium, atau dipecah menjadi arsip terpisah (`chatgpt-export-part-01.zip`, `part-02.zip`, …) di browser lain.
 
-**Selective Bulk** menghasilkan struktur yang sama untuk **Local Folder Streaming** maupun **Batch ZIP** (`chatgpt-export-part-01.zip`, `chatgpt-export-part-02.zip`, …):
+## Dibuat untuk Mengatasi Kendala Nyata
 
-```text
-markdown/
-  <judul_percakapan>_<id_singkat>.md
-json/                                   # Opsional (JSON API asli)
-  <judul_percakapan>_<id_singkat>.json
-```
+- **Bebas lonjakan memori & freeze di 100% ZIP** — Penulisan langsung ke folder menjaga pemakaian RAM tetap datar pada arsip besar; mode batch ZIP mengosongkan buffer setiap selesai satu bagian dan melepas URL objek secara asinkron.
+- **Tahan batas HTTP 429** — Limiter adaptif menghormati header `Retry-After`, menerapkan jeda *backoff* dengan *jitter*, dilengkapi tombol **Pause / Resume / Batal** serta checkpoint `localStorage` agar proses yang terhenti bisa dilanjutkan.
+- **Sensor data sensitif opsional** — Sebelum menyalin atau menyimpan Markdown, aktifkan penyamaran lokal untuk API key umum (OpenAI, Anthropic, GitHub, Google, AWS, Stripe, Slack), JWT, Bearer token, secret `.env`, dan alamat email.
+- **UI bersih dwibahasa** — Berjalan di dalam Shadow DOM terisolasi (mencegah CSS halaman menyembunyikan checkbox atau merusak dropdown) dengan tombol ganti bahasa **`ID`/`EN`** instan di header.
+- **Ringan saat diam** — Tombol melayang tidak mengirim request API apa pun sebelum diklik.
 
-## Cara Kerja
+## Cara Kerja Singkat
 
-1. **Autentikasi *same-origin*:** Berjalan di dalam tab `chatgpt.com` dan mengambil `accessToken` sementara secara otomatis dari `/api/auth/session` memakai sesi login aktif Anda.
-2. **Pengambilan *active branch* & daftar chat:**
-   - *Active Chat* membaca `/backend-api/conversation/<id>` lalu menelusuri mundur `current_node → parent` agar cabang edit/regenerate lama tidak ikut terbawa.
-   - *Selective Bulk* memuat daftar Active atau Archived (`is_archived=true`), mendukung tempel URL/ID manual, dan mengatur jeda request lewat *Adaptive HTTP 429 Rate Limiter* (`Retry-After`, *exponential backoff + jitter*, Pause/Resume/Batal).
-3. **Pipeline hemat token & privasi:** Menerapkan filter *code fence* (`keep`, `recent`, `truncate`, `strip`), pemotong output panjang (`head_tail`, `head`, `drop`), dan sensor regex lokal untuk API key, JWT, Bearer token, secret `.env`, serta alamat email.
-4. **Penyimpanan anti-crash:** Menulis file satu per satu langsung ke disk lewat File System Access API di Chromium, atau mem-flush potongan ZIP terpisah dengan reset buffer tiap batch agar pemakaian RAM stabil. Checkpoint di `localStorage` mencatat ID yang sudah selesai agar proses yang terputus bisa dilanjutkan.
+Saat dipicu di `chatgpt.com`, skrip membaca token sesi aktif dari `/api/auth/session`, mengambil struktur percakapan dari `/backend-api/conversation/<id>`, dan menelusuri cabang aktif mundur dari `current_node` ke `parent` agar edit/regenerate lama tidak ikut masuk ke handoff. Penyaringan, redaksi, dan pengemasan file seluruhnya berjalan di memori browser (atau langsung ke folder lokal pilihan Anda).
 
-## Peningkatan dibanding Exporter Standar
+## Dukungan Browser & Batasan
 
-| Masalah Umum | Solusi di ChatGPT Session Handoff |
-|---|---|
-| **Browser crash di 100% / ukuran ZIP membengkak** | **Local Folder Streaming** menulis file langsung ke disk (RAM nyaris konstan). Fallback **Fixed Batch ZIP** selalu mengosongkan buffer tiap batch (`part-01.zip`, `part-02.zip`, …) dan menunda `URL.revokeObjectURL`. |
-| **HTTP 429 & tidak bisa pilih chat tertentu** | **Selective Conversation Picker** (cari, toggle Active/Archived, tempel URL/ID manual), **Adaptive 429 Rate Limiter**, dan **Resume Checkpoint** di `localStorage`. |
-| **Batas konteks saat melanjutkan chat** | Ekstraksi *active branch*, preset 1-klik (*Balanced Handoff*, *Coding Debug*, *Ultra-Compact*), filter kode/output, dan estimasi hemat token live. |
-| **Data sensitif ikut tersalin** | Sensor kredensial lokal opsional menyamarkan API key, token, dan email sebelum disalin atau diekspor ke Markdown. |
-| **UI rusak karena CSS halaman** | Dirender di dalam Shadow DOM terisolasi dengan toggle bahasa **`ID`/`EN`** instan. |
-
-## Dukungan Browser
-
-| Fitur | Chrome / Edge / Brave | Firefox / Safari |
+| Kemampuan | Chrome / Edge / Brave | Firefox / Safari |
 |---|---|---|
-| Active Session Handoff (`.md`, `.json`, Copy) | Didukung | Didukung |
-| Selective Bulk + Fixed Batch ZIP | Didukung | Didukung |
-| Local Folder Streaming (File System Access API) | Didukung | Otomatis memakai Fixed Batch ZIP |
+| Active Chat Handoff (Copy, `.md`, `.json`) | Ya | Ya |
+| Selective Bulk via Batch ZIP | Ya | Ya |
+| Local Folder Streaming (File System Access API) | Ya | Otomatis memakai Batch ZIP |
 
-## Troubleshooting
+- **Chat terkunci PIN (*Locked Chats*):** OpenAI tidak menampilkan chat ber-PIN di endpoint daftar standar. Buka dulu kuncinya di browser, lalu tempel URL atau ID-nya ke *Selective Bulk*.
+- **Cakupan format:** Tool ini fokus pada ekspor Markdown dan JSON yang cepat untuk backup dan handoff konteks. Untuk viewer HTML asli serta unduhan lampiran, lihat [`upstream/chatgpt-exporter-original.js`](upstream/chatgpt-exporter-original.js).
+- **Catatan redaksi:** Penyamaran berbasis pola regex sangat membantu tetapi tidak menjamin 100% sempurna—tetap periksa kembali sebelum membagikan ke publik.
+- **Endpoint web internal:** Perubahan pada API web ChatGPT sewaktu-waktu dapat memengaruhi proses pengambilan data.
 
-| Masalah | Solusi |
-|---|---|
-| **Tombol atau modal tidak muncul** | Pastikan Anda sudah login di `https://chatgpt.com`, lalu muat ulang halaman. |
-| **HTTP 429 (Too Many Requests)** | Biarkan limiter adaptif menunggu dan mencoba ulang otomatis, atau Pause/Batal lalu lanjutkan nanti dari checkpoint. |
-| **Proses terputus di tengah jalan** | Buka kembali *Selective Bulk*, muat daftar, klik **Belum Export**, dan pastikan opsi **Lewati chat yang sudah selesai di checkpoint** aktif. |
-| **Locked Chats tidak muncul di daftar** | Chat ber-PIN disembunyikan dari API listing standar. Buka dulu di browser lalu tempel URL `/c/<id>` atau ID secara manual di *Selective Bulk*. |
-| **Local Folder Streaming tidak tersedia** | Browser non-Chromium (Firefox/Safari) otomatis memakai **Batch ZIP (Fixed Anti-Leak)**. |
-| **Error sesi / token (401)** | Token sementara sudah kedaluwarsa. Muat ulang `chatgpt.com` lalu jalankan kembali. |
-| **Bukan halaman `/c/<id>`** | *Active Chat* butuh URL percakapan yang sedang terbuka. Pindah ke tab **Selective Bulk** untuk memuat dan mengekspor banyak chat dari halaman mana pun di `chatgpt.com`. |
+## Solusi Kendala Umum
 
-## Keterbatasan
+- **Panel atau tombol tidak muncul:** Pastikan Anda sudah login di `https://chatgpt.com`, lalu muat ulang tab.
+- **Muncul percobaan ulang HTTP 429:** Tunggu sementara limiter adaptif mendinginkan jeda, atau Pause lalu lanjutkan nanti melalui checkpoint (**Belum Export** + *Lewati chat yang sudah selesai*).
+- **Peringatan URL di tab Active Chat:** Mode *Active Chat* butuh halaman `/c/<id>` yang sedang terbuka; pindah ke *Selective Bulk* jika berada di beranda.
+- **Error 401 / sesi habis:** Muat ulang `chatgpt.com` untuk memperbarui token sementara, lalu jalankan kembali.
 
-- **Locked Chats:** Chat yang terkunci PIN tidak tampil di endpoint daftar standar; gunakan input URL/ID manual setelah membukanya di browser.
-- **Belum menyertakan bundel HTML/media:** Fokus utama versi modular ini adalah ekspor Markdown/JSON cepat dan handoff hemat token. Untuk viewer HTML dan unduhan gambar/lampiran, lihat [`upstream/chatgpt-exporter-original.js`](upstream/chatgpt-exporter-original.js).
-- **Sensor Kredensial:** Deteksi berbasis regex bersifat *best-effort*. Selalu periksa ulang teks sebelum dibagikan ke publik.
-- **Endpoint Web:** Bergantung pada respons internal `/backend-api/` ChatGPT yang bisa berubah sewaktu-waktu.
+## Atribusi
 
-## Kredit
-
-Dikembangkan di atas fondasi [`@ocombe`'s ChatGPT Conversation Exporter gist](https://gist.github.com/ocombe/1d7604bd29a91ceb716304ef8b5aa4b5) (disimpan utuh di [`upstream/`](upstream/)). Status lisensi gist upstream tidak dicantumkan secara eksplisit; lihat [`CREDITS.md`](CREDITS.md) untuk atribusi lengkap dan referensi komunitas.
+Dikembangkan di atas [`@ocombe`'s ChatGPT Conversation Exporter gist](https://gist.github.com/ocombe/1d7604bd29a91ceb716304ef8b5aa4b5) yang disimpan utuh di [`upstream/`](upstream/). Gist asli tidak mencantumkan lisensi eksplisit; lihat [`CREDITS.md`](CREDITS.md) untuk daftar referensi lengkap.
