@@ -1,0 +1,546 @@
+import {
+  parseConversationId,
+  parseManualIds,
+  createHeaders,
+  fetchSessionToken,
+  fetchConversation,
+  fetchAllConversationMeta,
+} from "./core/api.js";
+import { extractActiveMessages } from "./core/branch.js";
+import { buildMarkdown } from "./core/markdown.js";
+import { getDict } from "./core/i18n.js";
+import { createRateLimitedFetcher } from "./core/rate-limiter.js";
+import { createCheckpointStore } from "./core/checkpoint.js";
+import { createBatchZipWriter } from "./exporters/batch-zip.js";
+import { isFolderStreamSupported, createFolderStreamWriter } from "./exporters/folder-stream.js";
+import { sanitizeFilename, formatNumber, downloadFile } from "./core/utils.js";
+import { createExporterModal } from "./ui/modal-shadow.js";
+
+function formatShortDate(unixSeconds) {
+  if (!unixSeconds) return "";
+  try {
+    return new Date(unixSeconds * 1000).toISOString().slice(0, 10);
+  } catch {
+    return "";
+  }
+}
+
+export async function runExporter() {
+  const modal = createExporterModal();
+  const { els } = modal;
+  const t = () => getDict(modal.getLang());
+  const headers = createHeaders();
+  const checkpoint = createCheckpointStore();
+
+  // Default ke preset Balanced Handoff agar pengaturan filter langsung siap dipakai kedua tab
+  modal.applyPreset("balanced");
+  modal.syncConditionalUI();
+  modal.setBulkStatus(t().bulkIdle);
+
+  els.langBtns.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      modal.applyLang(btn.dataset.lang);
+      renderBulkList();
+      if (els.controls.style.display === "block" && typeof refreshStatsRef === "function") {
+        refreshStatsRef();
+      }
+    });
+  });
+  let refreshStatsRef = null;
+
+  // Ambil session token sekali untuk dipakai mode Single & Bulk
+  let cachedToken = null;
+  async function ensureToken() {
+    if (cachedToken) return cachedToken;
+    cachedToken = await fetchSessionToken();
+    return cachedToken;
+  }
+
+  // ── Shared Pause / Cancel Controller untuk mode Bulk ───────────────
+  let isPaused = false;
+  let isRunning = false;
+  let activeAbort = null;
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+  async function waitIfPaused() {
+    while (isPaused && isRunning) {
+      await sleep(250);
+    }
+  }
+
+  const rateFetcher = createRateLimitedFetcher({
+    baseDelayMs: 650,
+    maxRetries: 6,
+    onWaitIfPaused: waitIfPaused,
+    onRetry: ({ attempt, maxRetries, waitMs, reason }) => {
+      const secs = (waitMs / 1000).toFixed(1);
+      modal.setBulkStatus(
+        `${reason} — retry ${attempt}/${maxRetries} dalam ${secs} dtk...`,
+        "warn"
+      );
+      els.bulkBar.classList.add("warn");
+    },
+  });
+
+  // ── TAB 2: SELECTIVE BULK LOGIC ────────────────────────────────────
+  let bulkItems = []; // [{ id, title, updateTime, isArchived }]
+  const selectedIds = new Set();
+
+  function refreshCpSummary() {
+    const sum = checkpoint.getSummary();
+    els.cpSummary.textContent =
+      `Checkpoint: ${sum.exportedCount} selesai` +
+      (sum.failedCount ? ` · ${sum.failedCount} gagal` : "");
+  }
+
+  function getFilteredBulkItems() {
+    const q = els.bulkSearch.value.trim().toLowerCase();
+    if (!q) return bulkItems;
+    return bulkItems.filter(
+      (item) =>
+        item.title.toLowerCase().includes(q) ||
+        item.id.toLowerCase().includes(q)
+    );
+  }
+
+  function renderBulkList() {
+    refreshCpSummary();
+    const visible = getFilteredBulkItems();
+    els.bulkCount.textContent = `${selectedIds.size} dipilih dari ${bulkItems.length} percakapan`;
+
+    if (!visible.length) {
+      els.bulkList.innerHTML = `<div class="bulk-empty">${
+        bulkItems.length ? "Tidak ada judul/ID yang cocok dengan pencarian." : "Belum ada daftar yang dimuat."
+      }</div>`;
+      return;
+    }
+
+    const frag = document.createDocumentFragment();
+    for (const item of visible) {
+      const label = document.createElement("label");
+      label.className = "bulk-item";
+
+      const cb = document.createElement("input");
+      cb.type = "checkbox";
+      cb.checked = selectedIds.has(item.id);
+      cb.addEventListener("change", () => {
+        if (cb.checked) selectedIds.add(item.id);
+        else selectedIds.delete(item.id);
+        els.bulkCount.textContent = `${selectedIds.size} dipilih dari ${bulkItems.length} percakapan`;
+      });
+
+      const titleSpan = document.createElement("span");
+      titleSpan.className = "bulk-item-title";
+      titleSpan.textContent = item.title;
+      titleSpan.title = `${item.title} (${item.id})`;
+
+      label.appendChild(cb);
+      label.appendChild(titleSpan);
+
+      if (item.isArchived) {
+        const archTag = document.createElement("span");
+        archTag.className = "tag-arch";
+        archTag.textContent = "Arsip";
+        label.appendChild(archTag);
+      }
+
+      if (checkpoint.isExported(item.id)) {
+        const doneTag = document.createElement("span");
+        doneTag.className = "tag-done";
+        doneTag.textContent = "✓";
+        doneTag.title = "Sudah pernah diekspor (checkpoint)";
+        label.appendChild(doneTag);
+      }
+
+      const metaSpan = document.createElement("span");
+      metaSpan.className = "bulk-item-meta";
+      metaSpan.textContent = formatShortDate(item.updateTime) || item.id.slice(0, 8);
+      label.appendChild(metaSpan);
+
+      frag.appendChild(label);
+    }
+
+    els.bulkList.innerHTML = "";
+    els.bulkList.appendChild(frag);
+  }
+
+  function mergeBulkItems(incoming, autoSelectNew = true) {
+    const existingMap = new Map(bulkItems.map((it) => [it.id, it]));
+    let added = 0;
+    for (const item of incoming) {
+      if (!existingMap.has(item.id)) {
+        existingMap.set(item.id, item);
+        added++;
+        if (autoSelectNew && !checkpoint.isExported(item.id)) {
+          selectedIds.add(item.id);
+        }
+      }
+    }
+    bulkItems = Array.from(existingMap.values());
+    renderBulkList();
+    return added;
+  }
+
+  async function loadList(isArchived) {
+    if (isRunning) return;
+    const label = isArchived ? "Archived" : "Active";
+    modal.setBulkStatus(`Mengambil daftar percakapan ${label}...`);
+    els.loadActiveBtn.disabled = true;
+    els.loadArchivedBtn.disabled = true;
+    try {
+      const token = await ensureToken();
+      const loaded = await fetchAllConversationMeta({
+        isArchived,
+        token,
+        headers,
+        fetcher: rateFetcher,
+        onProgress: ({ loaded: n, total }) => {
+          modal.setBulkStatus(`Memuat ${label}... ${n}/${total}`);
+        },
+      });
+      const added = mergeBulkItems(loaded, true);
+      modal.setBulkStatus(
+        `Berhasil memuat ${loaded.length} percakapan ${label} (+${added} baru).`,
+        "ready"
+      );
+    } catch (e) {
+      modal.setBulkStatus(`Gagal memuat daftar ${label} (${e.message}).`, "error");
+    } finally {
+      els.loadActiveBtn.disabled = false;
+      els.loadArchivedBtn.disabled = false;
+    }
+  }
+
+  els.loadActiveBtn.addEventListener("click", () => loadList(false));
+  els.loadArchivedBtn.addEventListener("click", () => loadList(true));
+
+  els.addManualBtn.addEventListener("click", () => {
+    const ids = parseManualIds(els.manualIds.value);
+    if (!ids.length) {
+      modal.setBulkStatus("Tidak ada URL /c/<id> atau ID valid yang ditemukan.", "warn");
+      return;
+    }
+    const items = ids.map((id) => ({
+      id,
+      title: `Manual (${id.slice(0, 8)})`,
+      updateTime: null,
+      isArchived: false,
+    }));
+    const added = mergeBulkItems(items, true);
+    els.manualIds.value = "";
+    modal.setBulkStatus(`Ditambahkan ${added} ID manual ke daftar.`, "ready");
+  });
+
+  els.resetCpBtn.addEventListener("click", () => {
+    checkpoint.clear();
+    renderBulkList();
+    modal.setBulkStatus("Checkpoint resume telah direset.", "ready");
+  });
+
+  els.bulkSearch.addEventListener("input", renderBulkList);
+  els.bulkTarget.addEventListener("change", () => modal.syncConditionalUI());
+
+  els.selAllBtn.addEventListener("click", () => {
+    getFilteredBulkItems().forEach((it) => selectedIds.add(it.id));
+    renderBulkList();
+  });
+
+  els.selPendingBtn.addEventListener("click", () => {
+    selectedIds.clear();
+    bulkItems.forEach((it) => {
+      if (!checkpoint.isExported(it.id)) selectedIds.add(it.id);
+    });
+    renderBulkList();
+  });
+
+  els.selNoneBtn.addEventListener("click", () => {
+    selectedIds.clear();
+    renderBulkList();
+  });
+
+  els.bulkPauseBtn.addEventListener("click", () => {
+    isPaused = !isPaused;
+    els.bulkPauseBtn.textContent = isPaused ? "Resume" : "Pause";
+    modal.setBulkStatus(isPaused ? "Export dijeda." : "Melanjutkan export...", isPaused ? "warn" : "ready");
+  });
+
+  els.bulkCancelBtn.addEventListener("click", () => {
+    if (activeAbort) activeAbort.abort();
+    isPaused = false;
+  });
+
+  els.bulkStartBtn.addEventListener("click", async () => {
+    if (isRunning) return;
+    const picked = bulkItems.filter((it) => selectedIds.has(it.id));
+    if (!picked.length) {
+      modal.setBulkStatus("Pilih minimal 1 percakapan untuk diekspor.", "warn");
+      return;
+    }
+
+    const skipDone = els.bulkSkipDone.checked;
+    const queue = checkpoint.getPending(picked, skipDone);
+    if (!queue.length) {
+      modal.setBulkStatus("Semua percakapan yang dipilih sudah tercatat di checkpoint.", "done");
+      return;
+    }
+
+    const targetMode = els.bulkTarget.value;
+    let writer;
+    try {
+      if (targetMode === "folder" && isFolderStreamSupported()) {
+        const dirHandle = await window.showDirectoryPicker({ mode: "readwrite" });
+        writer = await createFolderStreamWriter(dirHandle);
+      } else {
+        const batchSize = parseInt(els.batchSize.value, 10) || 50;
+        writer = createBatchZipWriter({
+          batchSize,
+          filePrefix: "chatgpt-context-export",
+          onBatchSaved: (info) => {
+            els.bulkDetail.textContent = `Batch #${info.batchIndex} disimpan: ${info.filename} (${info.convoCount} chat)`;
+          },
+        });
+      }
+    } catch (e) {
+      modal.setBulkStatus(`Pemilihan folder dibatalkan (${e.message}).`, "warn");
+      return;
+    }
+
+    isRunning = true;
+    isPaused = false;
+    activeAbort = new AbortController();
+    els.bulkStartBtn.disabled = true;
+    els.bulkPauseBtn.style.display = "inline-block";
+    els.bulkPauseBtn.textContent = "Pause";
+    els.bulkCancelBtn.style.display = "inline-block";
+    els.bulkProgressWrap.classList.add("visible");
+    els.bulkBar.classList.remove("done", "warn");
+    els.bulkBar.style.width = "0%";
+
+    const applyFilter = els.bulkApplyFilter.checked;
+    const includeJson = els.bulkIncludeJson.checked;
+    const filterOpts = modal.readOptions();
+
+    let succeeded = 0;
+    let failed = 0;
+
+    try {
+      const token = await ensureToken();
+
+      for (let i = 0; i < queue.length; i++) {
+        await waitIfPaused();
+        if (activeAbort.signal.aborted) throw new Error("Dibatalkan oleh pengguna");
+
+        const item = queue[i];
+        const pct = Math.round(((i + 1) / queue.length) * 100);
+        modal.setBulkStatus(`Mengunduh ${i + 1}/${queue.length}: ${item.title}`);
+        els.bulkBar.classList.remove("warn");
+        els.bulkBar.style.width = `${pct}%`;
+
+        try {
+          const convo = await fetchConversation(
+            item.id,
+            token,
+            headers,
+            rateFetcher,
+            activeAbort.signal
+          );
+          const realTitle = convo.title || item.title || "Untitled";
+          const dateStr = convo.create_time
+            ? new Date(convo.create_time * 1000).toISOString().replace("T", " ").slice(0, 16) + " UTC"
+            : "-";
+          const fname = `${sanitizeFilename(realTitle)}_${item.id.slice(0, 8)}`;
+          const msgs = extractActiveMessages(convo);
+          const { md } = buildMarkdown({ title: realTitle, dateStr }, msgs, filterOpts, applyFilter);
+
+          const files = [{ path: `markdown/${fname}.md`, data: md }];
+          if (includeJson) {
+            files.push({ path: `json/${fname}.json`, data: JSON.stringify(convo, null, 2) });
+          }
+
+          await writer.addConversation(files);
+          checkpoint.markExported(item.id);
+          succeeded++;
+          els.bulkDetail.textContent = `Selesai: ${succeeded} · Gagal: ${failed} · Delay adaptif: ${rateFetcher.getCurrentDelayMs()}ms`;
+        } catch (err) {
+          if (activeAbort.signal.aborted) throw err;
+          failed++;
+          checkpoint.markFailed(item.id, item.title, err.message);
+          els.bulkDetail.textContent = `Gagal "${item.title}": ${err.message}`;
+        }
+
+        if (i < queue.length - 1) {
+          await sleep(rateFetcher.getCurrentDelayMs());
+        }
+      }
+
+      await writer.flush();
+      els.bulkBar.classList.add("done");
+      els.bulkBar.style.width = "100%";
+      modal.setBulkStatus(
+        `Selesai! ${succeeded} berhasil${failed ? `, ${failed} gagal` : ""}.`,
+        failed ? "warn" : "done"
+      );
+    } catch (e) {
+      await writer.flush().catch(() => {});
+      modal.setBulkStatus(`Export berhenti: ${e.message} (progress tersimpan di checkpoint).`, "warn");
+    } finally {
+      isRunning = false;
+      isPaused = false;
+      activeAbort = null;
+      els.bulkStartBtn.disabled = false;
+      els.bulkPauseBtn.style.display = "none";
+      els.bulkCancelBtn.style.display = "none";
+      renderBulkList();
+    }
+  });
+
+  renderBulkList();
+
+  // ── TAB 1: SINGLE ACTIVE CHAT LOGIC ────────────────────────────────
+  const cid = parseConversationId(location.pathname);
+  if (!cid) {
+    modal.setStatus(
+      "URL bukan halaman percakapan (/c/<id>). Gunakan tab Selective Bulk untuk memilih banyak chat sekaligus.",
+      "warn"
+    );
+    modal.switchTab("bulk");
+    return;
+  }
+
+  modal.setStatus("Mengambil session token...");
+  let token;
+  try {
+    token = await ensureToken();
+  } catch (e) {
+    modal.setStatus(`Gagal mengambil session token (${e.message}). Pastikan kamu sudah login.`, "error");
+    return;
+  }
+
+  modal.setStatus(`Mengunduh percakapan ${cid.slice(0, 8)}...`);
+  let convo;
+  try {
+    convo = await fetchConversation(cid, token, headers, rateFetcher);
+  } catch (e) {
+    modal.setStatus(`Gagal mengambil isi chat (${e.message}).`, "error");
+    return;
+  }
+
+  const title = convo.title || "Untitled";
+  const dateStr = convo.create_time
+    ? new Date(convo.create_time * 1000).toISOString().replace("T", " ").slice(0, 16) + " UTC"
+    : "-";
+  const allMessages = extractActiveMessages(convo);
+  const meta = { title, dateStr };
+  const fname = `${sanitizeFilename(title)}_${cid.slice(0, 8)}`;
+
+  function refreshStats() {
+    modal.syncConditionalUI();
+  modal.setBulkStatus(t().bulkIdle);
+
+  els.langBtns.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      modal.applyLang(btn.dataset.lang);
+      renderBulkList();
+      if (els.controls.style.display === "block" && typeof refreshStatsRef === "function") {
+        refreshStatsRef();
+      }
+    });
+  });
+  let refreshStatsRef = null;
+    const opts = modal.readOptions();
+    const raw = buildMarkdown(meta, allMessages, opts, false);
+    const filtered = buildMarkdown(meta, allMessages, opts, true);
+
+    let line1 = `${filtered.count}/${filtered.total} pesan aktif · ${formatNumber(
+      filtered.md.length
+    )} karakter · ~${formatNumber(filtered.estTokens)} token`;
+
+    if (filtered.md.length < raw.md.length && raw.md.length > 0) {
+      const pctSaved = Math.round(((raw.md.length - filtered.md.length) / raw.md.length) * 100);
+      line1 += ` (hemat ${pctSaved}% dari ~${formatNumber(raw.estTokens)})`;
+    }
+
+    const isEn = modal.getLang() === "en";
+    const tags = [];
+    if (filtered.removedCode) tags.push(isEn ? `${filtered.removedCode} code stripped` : `${filtered.removedCode} kode dihapus`);
+    if (filtered.truncatedCode) tags.push(isEn ? `${filtered.truncatedCode} code truncated` : `${filtered.truncatedCode} kode dipangkas`);
+    if (filtered.trimmedMsgs) tags.push(isEn ? `${filtered.trimmedMsgs} msgs trimmed` : `${filtered.trimmedMsgs} pesan dipotong`);
+    if (filtered.redactedCount) tags.push(isEn ? `${filtered.redactedCount} redacted` : `${filtered.redactedCount} disensor`);
+
+    els.stats.textContent = tags.length ? `${line1}\nFilter: ${tags.join(" · ")}` : line1;
+
+    if (els.previewWrap.classList.contains("visible")) {
+      els.preview.value = filtered.md;
+    }
+  }
+
+  refreshStatsRef = refreshStats;
+  modal.setStatus(title, "ready");
+  els.controls.style.display = "block";
+  refreshStats();
+
+  els.presetBtns.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      modal.applyPreset(btn.dataset.preset);
+      refreshStats();
+    });
+  });
+
+  [
+    els.handoff,
+    els.redact,
+    els.lastN,
+    els.codeMode,
+    els.codeRecent,
+    els.codeLines,
+    els.trimEnabled,
+    els.trimChars,
+    els.trimMode,
+    els.trimAssistantOnly,
+  ].forEach((el) => {
+    const onManualChange = () => {
+      modal.setActivePreset(null);
+      refreshStats();
+    };
+    el.addEventListener("change", onManualChange);
+    el.addEventListener("input", onManualChange);
+  });
+
+  els.previewBtn.addEventListener("click", () => {
+    const isHidden = !els.previewWrap.classList.contains("visible");
+    els.previewWrap.classList.toggle("visible", isHidden);
+    els.previewBtn.textContent = isHidden ? t().btnClosePreview : t().btnPreview;
+    if (isHidden) {
+      els.preview.value = buildMarkdown(meta, allMessages, modal.readOptions(), true).md;
+    }
+  });
+
+  els.copyBtn.addEventListener("click", async () => {
+    const { md } = buildMarkdown(meta, allMessages, modal.readOptions(), true);
+    try {
+      await navigator.clipboard.writeText(md);
+    } catch {
+      const ta = document.createElement("textarea");
+      ta.value = md;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand("copy");
+      ta.remove();
+    }
+    els.copyBtn.textContent = t().btnCopied;
+    els.copyBtn.classList.add("copied");
+    setTimeout(() => {
+      els.copyBtn.textContent = t().btnCopy;
+      els.copyBtn.classList.remove("copied");
+    }, 1500);
+  });
+
+  els.dlMdBtn.addEventListener("click", () => {
+    const { md } = buildMarkdown(meta, allMessages, modal.readOptions(), true);
+    downloadFile(md, `${fname}.md`, "text/markdown;charset=utf-8");
+  });
+
+  els.dlJsonBtn.addEventListener("click", () => {
+    downloadFile(JSON.stringify(convo, null, 2), `${fname}.json`, "application/json;charset=utf-8");
+  });
+}

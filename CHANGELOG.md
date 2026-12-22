@@ -1,0 +1,40 @@
+# Changelog
+
+All notable changes to **ChatGPT Session Handoff** are documented in this file.
+
+## v0.6.2 — Repository Rename (`chatgpt-session-handoff`) & GitHub Readiness
+- Renamed package and build artifacts from `chatgpt-context-exporter` to **`chatgpt-session-handoff`**:
+  - `dist/chatgpt-session-handoff.js`
+  - `dist/chatgpt-session-handoff.user.js`
+  - `dist/chatgpt-session-handoff.bookmarklet.txt`
+- Rewrote `README.md` (GitHub-ready English documentation + Indonesian summary) and updated `CREDITS.md` with full attribution to `@ocombe`, community issue references, and license verification notice.
+- Added `.gitignore`, `CONTRIBUTING.md`, and `.github/workflows/ci.yml` (Node 18 & 20 tests + build + syntax checks).
+- Kept `upstream/` **100% unmodified**.
+
+## v0.6.1 — Userscript Launcher (`Tampermonkey` / `Violentmonkey`)
+- Added `dist/chatgpt-context-exporter.user.js` with `// ==UserScript==` metadata (`@grant none`, `@run-at document-idle`, `@noframes`) and a lazy Shadow DOM floating button (`#cge-userscript-fab`) that performs zero network requests until clicked.
+- Updated `scripts/build.mjs` to emit Console, Userscript, and Bookmarklet builds in one command.
+
+## v0.6.0 — Secret Redactor & Bilingual UI (`id`/`en`)
+- Added optional local credential/email masking (`src/core/redactor.js`) covering OpenAI, Anthropic, GitHub, Google, AWS, Stripe, Slack keys, JWTs, Bearer tokens, `.env` secrets, and email addresses, with a live redacted count badge.
+- Added instant `ID`/`EN` UI toggle (`src/core/i18n.js`) persisted to `localStorage` (`cge_ui_lang`) and synced with Markdown handoff headers.
+- Expanded unit tests to **14/14 passing**.
+
+## v0.5.0 — Selective Bulk, Adaptive 429 & Crash-Proof Exporters
+- Added Selective Conversation Picker tab with Active/Archived loading, search filter, checkpoint badges, and manual URL/ID paste workaround for unlocked Locked Chats.
+- Added Adaptive HTTP 429 Rate Limiter (`src/core/rate-limiter.js`) with `Retry-After`, exponential backoff + jitter, and Pause/Resume/Abort.
+- Added `localStorage` Resume Checkpoint (`src/core/checkpoint.js`).
+- Added File System Access API streaming (`src/exporters/folder-stream.js`) and Fixed Batch ZIP with buffer reset (`src/exporters/batch-zip.js`).
+
+## v0.4.0 — Modular Shadow DOM Edition
+- Isolated modal UI inside `shadowRoot` (`mode: "open"`) to fix invisible checkboxes and `<select>` styling.
+- Split monolithic script into `src/core/`, `src/ui/`, and `src/index.js` with 1-click presets, zero-dependency `scripts/build.mjs`, and `tests/core.test.mjs`.
+
+## v0.3.0 — Token-Saver Edition
+- Added line-based code-fence parser with 4 filter modes (`keep`, `recent`, `truncate`, `strip`), long-output trimming (`head_tail`, `head`, `drop`), live token savings estimate, preview textarea, and `@ocombe` attribution header.
+
+## v0.2.0 — Single-Chat Active Branch
+- Added active-branch traversal (`current_node -> parent`), Copy Markdown, and `.md` / `.json` downloads.
+
+## v0.1.0 — Upstream Original (`upstream/chatgpt-exporter-original.js`)
+- Unmodified copy of *ChatGPT Conversation Exporter* by `@ocombe` (`https://gist.github.com/ocombe/1d7604bd29a91ceb716304ef8b5aa4b5`).

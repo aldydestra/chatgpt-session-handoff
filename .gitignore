@@ -1,0 +1,15 @@
+# Dependencies (keep zero-dep, ignore if installed locally)
+node_modules/
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+.vscode/
+.idea/
+
+# Logs & temporary exports
+*.log
+*.zip
+tmp/
