@@ -7,6 +7,9 @@ const root = resolve(__dirname, "..");
 
 const pkg = JSON.parse(readFileSync(resolve(root, "package.json"), "utf8"));
 const VERSION = pkg.version;
+const REPO_URL = "https://github.com/aldydestra/chatgpt-session-handoff";
+const RAW_USERSCRIPT_URL =
+  "https://raw.githubusercontent.com/aldydestra/chatgpt-session-handoff/main/dist/chatgpt-session-handoff.user.js";
 
 const MODULE_ORDER = [
   "src/core/utils.js",
@@ -37,7 +40,7 @@ const banner = `// ── ChatGPT Session Handoff v${VERSION} (Context Exporter 
 // Modular build: Shadow DOM UI, ID/EN Toggle, Secret/Email Redactor,
 //                1-click Presets, Selective Picker, Adaptive 429 Limiter,
 //                Resume Checkpoint, File System Access API & Fixed Batch ZIP
-// Paste in browser console while on chatgpt.com, or install the .user.js
+// Repo: ${REPO_URL}
 //
 // Based on: ChatGPT Conversation Exporter by @ocombe
 // Upstream Gist: https://gist.github.com/ocombe/1d7604bd29a91ceb716304ef8b5aa4b5
@@ -65,9 +68,13 @@ ${chunks.join("\n\n")}
 // 2. Userscript (Tampermonkey / Violentmonkey) with lazy Shadow DOM floating button
 const userscriptHeader = `// ==UserScript==
 // @name         ChatGPT Session Handoff
-// @namespace    https://github.com/your-username/chatgpt-session-handoff
+// @namespace    ${REPO_URL}
 // @version      ${VERSION}
 // @description  Token-saving ChatGPT session handoff & context exporter (active branch, selective bulk picker, adaptive 429 rate limiter, resume checkpoint, disk streaming, fixed batch ZIP, secret redactor, ID/EN UI). Based on @ocombe's gist.
+// @homepageURL  ${REPO_URL}
+// @supportURL   ${REPO_URL}/issues
+// @updateURL    ${RAW_USERSCRIPT_URL}
+// @downloadURL  ${RAW_USERSCRIPT_URL}
 // @match        https://chatgpt.com/*
 // @match        https://chat.openai.com/*
 // @grant        none

@@ -1,8 +1,12 @@
 // ==UserScript==
 // @name         ChatGPT Session Handoff
-// @namespace    https://github.com/your-username/chatgpt-session-handoff
-// @version      0.6.2
+// @namespace    https://github.com/aldydestra/chatgpt-session-handoff
+// @version      0.6.3
 // @description  Token-saving ChatGPT session handoff & context exporter (active branch, selective bulk picker, adaptive 429 rate limiter, resume checkpoint, disk streaming, fixed batch ZIP, secret redactor, ID/EN UI). Based on @ocombe's gist.
+// @homepageURL  https://github.com/aldydestra/chatgpt-session-handoff
+// @supportURL   https://github.com/aldydestra/chatgpt-session-handoff/issues
+// @updateURL    https://raw.githubusercontent.com/aldydestra/chatgpt-session-handoff/main/dist/chatgpt-session-handoff.user.js
+// @downloadURL  https://raw.githubusercontent.com/aldydestra/chatgpt-session-handoff/main/dist/chatgpt-session-handoff.user.js
 // @match        https://chatgpt.com/*
 // @match        https://chat.openai.com/*
 // @grant        none
@@ -10,11 +14,11 @@
 // @noframes
 // ==/UserScript==
 
-// ── ChatGPT Session Handoff v0.6.2 (Context Exporter + Selective Bulk) ──
+// ── ChatGPT Session Handoff v0.6.3 (Context Exporter + Selective Bulk) ──
 // Modular build: Shadow DOM UI, ID/EN Toggle, Secret/Email Redactor,
 //                1-click Presets, Selective Picker, Adaptive 429 Limiter,
 //                Resume Checkpoint, File System Access API & Fixed Batch ZIP
-// Paste in browser console while on chatgpt.com, or install the .user.js
+// Repo: https://github.com/aldydestra/chatgpt-session-handoff
 //
 // Based on: ChatGPT Conversation Exporter by @ocombe
 // Upstream Gist: https://gist.github.com/ocombe/1d7604bd29a91ceb716304ef8b5aa4b5
@@ -2812,7 +2816,7 @@
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "cge-fab";
-    btn.title = "Open / Close ChatGPT Session Handoff (v0.6.2)";
+    btn.title = "Open / Close ChatGPT Session Handoff (v0.6.3)";
     btn.textContent = "↓ Session Handoff";
 
     btn.addEventListener("click", async () => {

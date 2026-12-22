@@ -1,8 +1,8 @@
-// ── ChatGPT Session Handoff v0.6.2 (Context Exporter + Selective Bulk) ──
+// ── ChatGPT Session Handoff v0.6.3 (Context Exporter + Selective Bulk) ──
 // Modular build: Shadow DOM UI, ID/EN Toggle, Secret/Email Redactor,
 //                1-click Presets, Selective Picker, Adaptive 429 Limiter,
 //                Resume Checkpoint, File System Access API & Fixed Batch ZIP
-// Paste in browser console while on chatgpt.com, or install the .user.js
+// Repo: https://github.com/aldydestra/chatgpt-session-handoff
 //
 // Based on: ChatGPT Conversation Exporter by @ocombe
 // Upstream Gist: https://gist.github.com/ocombe/1d7604bd29a91ceb716304ef8b5aa4b5

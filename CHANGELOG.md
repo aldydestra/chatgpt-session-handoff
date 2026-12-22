@@ -2,12 +2,17 @@
 
 All notable changes to **ChatGPT Session Handoff** are documented in this file.
 
-## v0.6.2 — Repository Rename (`chatgpt-session-handoff`) & GitHub Readiness
+## v0.6.3 — Documentation, Badges & Userscript Auto-Update
+- Configured repository metadata URLs (`@namespace`, `@homepageURL`, `@supportURL`, `@updateURL`, and `@downloadURL`) in `scripts/build.mjs` so Tampermonkey/Violentmonkey auto-updates work out of the box.
+- Updated `README.md` with a direct 1-click Userscript install link, status/privacy badges, a browser support table, and a collapsible project structure section.
+- Added [`README.id.md`](README.id.md) (Bahasa Indonesia).
+- Updated `CREDITS.md` attribution wording; `upstream/` remains unmodified.
+
+## v0.6.2 — Repository Rename (`chatgpt-session-handoff`) & CI
 - Renamed package and build artifacts from `chatgpt-context-exporter` to **`chatgpt-session-handoff`**:
   - `dist/chatgpt-session-handoff.js`
   - `dist/chatgpt-session-handoff.user.js`
   - `dist/chatgpt-session-handoff.bookmarklet.txt`
-- Rewrote `README.md` (GitHub-ready English documentation + Indonesian summary) and updated `CREDITS.md` with full attribution to `@ocombe`, community issue references, and license verification notice.
 - Added `.gitignore`, `CONTRIBUTING.md`, and `.github/workflows/ci.yml` (Node 18 & 20 tests + build + syntax checks).
 - Kept `upstream/` **100% unmodified**.
 
