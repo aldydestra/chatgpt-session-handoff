@@ -17,6 +17,7 @@ const MODULE_ORDER = [
   "src/core/branch.js",
   "src/core/code-filter.js",
   "src/core/output-trim.js",
+  "src/core/context-optimizer.js",
   "src/core/redactor.js",
   "src/core/markdown.js",
   "src/core/rate-limiter.js",
@@ -37,9 +38,10 @@ function stripModuleSyntax(code) {
 }
 
 const banner = `// ── ChatGPT Session Handoff v${VERSION} (Context Exporter + Selective Bulk) ──
-// Modular build: Shadow DOM UI, ID/EN Toggle, Secret/Email Redactor,
-//                1-click Presets, Selective Picker, Adaptive 429 Limiter,
-//                Resume Checkpoint, File System Access API & Fixed Batch ZIP
+// Modular build: Two-Zone Handoff, GenUI/JSX Cleanup, 5-Tier Presets,
+//                Simple/Advanced Shadow DOM UI, ID/EN Toggle, Redactor,
+//                Selective Picker, Adaptive 429 Limiter, Resume Checkpoint,
+//                File System Access API & Fixed Batch ZIP
 // Repo: ${REPO_URL}
 //
 // Based on: ChatGPT Conversation Exporter by @ocombe
@@ -70,7 +72,7 @@ const userscriptHeader = `// ==UserScript==
 // @name         ChatGPT Session Handoff
 // @namespace    ${REPO_URL}
 // @version      ${VERSION}
-// @description  Token-saving ChatGPT session handoff & context exporter (active branch, selective bulk picker, adaptive 429 rate limiter, resume checkpoint, disk streaming, fixed batch ZIP, secret redactor, ID/EN UI). Based on @ocombe's gist.
+// @description  Token-saving ChatGPT session handoff & context exporter (two-zone digest + full recent context, GenUI/JSX cleanup, 5-tier presets, Simple/Advanced UI, selective bulk picker, adaptive 429 rate limiter, resume checkpoint, disk streaming, fixed batch ZIP, redactor, ID/EN UI). Based on @ocombe's gist.
 // @homepageURL  ${REPO_URL}
 // @supportURL   ${REPO_URL}/issues
 // @updateURL    ${RAW_USERSCRIPT_URL}

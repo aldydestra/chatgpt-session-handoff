@@ -49,3 +49,15 @@ All notable changes to **ChatGPT Session Handoff** are documented in this file.
 
 ## v0.1.0 — Upstream Original (`upstream/chatgpt-exporter-original.js`)
 - Unmodified copy of *ChatGPT Conversation Exporter* by `@ocombe` (`https://gist.github.com/ocombe/1d7604bd29a91ceb716304ef8b5aa4b5`).
+## [0.7.0] - 2026-12-22
+
+### Added
+- **Two-Zone Handoff** (`src/core/context-optimizer.js`, `src/core/markdown.js`): summarizes earlier turns into concise extractive takeaways while preserving full depth on the most recent turns.
+- **GenUI/JSX & SVG cleanup**: strips ChatGPT layout tags (`<row>`, `<box>`, `<card>`, `<grid>`, `<text>`, `<Chart>`, `<AsyncImage>`, `{#each}`, `{#if}`, `{@body}`, inline `<svg>`) outside fenced code blocks without touching readable text or code examples, plus optional `sandbox:/` link collapsing.
+- **Turn merging & narration filter**: merges consecutive Assistant nodes into single logical turns and optionally skips short intermediate progress messages (`"Saya akan..."`, `"I'll..."`) without dropping full turns.
+- **Role filter (`Both` / `Assistant-only`)** and **Protect last M Assistant replies** to prevent aggressive trimming on the latest answers.
+- **Custom Redact List** in `src/core/redactor.js` (comma or newline separated terms replaced with `[REDACTED_CUSTOM]`).
+- **5-Tier Preset Matrix**: `Full`, `Upper Balance`, `Balance`, `Lower Balance`, and `Ultra-Compact`.
+- **Simple / Advanced UI**: keeps the default modal clean with 5 preset pills, Redactor toggle, live token stats, and action buttons; nests granular controls inside an expandable `Advanced Settings` panel with full `ID`/`EN` localization.
+- Expanded unit test suite to 20 passing checks covering GenUI stripping, turn merging, narration skipping, role filtering, extractive digests, custom redaction, and Two-Zone Handoff across all 5 presets.
+

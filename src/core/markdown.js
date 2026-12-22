@@ -1,46 +1,117 @@
 import { splitSegments, applyCodeFilter } from "./code-filter.js";
 import { applyLongOutputFilter } from "./output-trim.js";
 import { redactSensitiveText } from "./redactor.js";
-import { estimateTokens } from "./utils.js";
+import {
+  stripGenUiMarkup,
+  mergeConsecutiveTurns,
+  applyRoleFilter,
+  extractTurnDigest,
+} from "./context-optimizer.js";
+import { estimateTokens, formatNumber } from "./utils.js";
 
-export function buildMarkdown(meta, allMessages, options, applyFilters = true) {
+function parseNonNegInt(val, fallback) {
+  const n = parseInt(val, 10);
+  return Number.isNaN(n) ? fallback : Math.max(0, n);
+}
+
+export function buildMarkdown(meta, allMessages, options = {}, applyFilters = true) {
   const title = meta?.title || "Untitled";
   const dateStr = meta?.dateStr || "-";
   const isEn = options?.lang === "en";
+  const rawNodeCount = Array.isArray(allMessages) ? allMessages.length : 0;
+
+  const stripGenUi = applyFilters && Boolean(options?.stripGenUi);
+  const collapseSandbox = applyFilters && Boolean(options?.collapseSandbox);
+  const mergeAssistant = applyFilters && Boolean(options?.mergeAssistant);
+  const skipNarration = applyFilters && Boolean(options?.skipNarration);
+  const roleMode = applyFilters ? options?.roleMode || "both" : "both";
+  const digestEarlier = applyFilters && Boolean(options?.digestEarlier);
+  const recentFullTurns = parseNonNegInt(options?.recentFullTurns, 0);
+  const digestMaxChars = Math.max(60, parseNonNegInt(options?.digestMaxChars, 200));
+  const protectLastAssistant = parseNonNegInt(options?.protectLastAssistant, 0);
+
+  const redactEnabled = applyFilters && Boolean(options?.redactEnabled);
+  const customTerms = options?.customRedactTerms || "";
+
+  let genUiRemovedChars = 0;
+  const cleanedMessages = (allMessages || []).map((m) => {
+    if (!stripGenUi && !collapseSandbox) {
+      return { role: m.role, text: String(m.text || "") };
+    }
+    const res = stripGenUiMarkup(m.text, { collapseSandboxLinks: collapseSandbox });
+    genUiRemovedChars += res.removedChars;
+    return { role: m.role, text: res.text };
+  });
+
+  const merged = mergeConsecutiveTurns(cleanedMessages, {
+    mergeAssistant,
+    skipNarration,
+  });
+  const roleFiltered = applyRoleFilter(merged.turns, roleMode);
+  const mergedTurnCount = roleFiltered.length;
 
   const keepLast = parseInt(options?.lastN, 10);
-  const selected = keepLast > 0 ? allMessages.slice(-keepLast) : allMessages;
-  const isTruncatedCount = keepLast > 0 && keepLast < allMessages.length;
+  const selected = keepLast > 0 ? roleFiltered.slice(-keepLast) : roleFiltered;
+  const isTruncatedCount = keepLast > 0 && keepLast < roleFiltered.length;
+
+  // Two-Zone Split: early turns -> compact extractive digest, recent turns -> full depth
+  let earlyTurns = [];
+  let recentTurns = selected;
+  if (digestEarlier && recentFullTurns > 0 && selected.length > recentFullTurns) {
+    const splitIdx = selected.length - recentFullTurns;
+    earlyTurns = selected.slice(0, splitIdx);
+    recentTurns = selected.slice(splitIdx);
+  }
 
   const codeMode = applyFilters ? options?.codeMode || "keep" : "keep";
-  const rawRecentVal = parseInt(options?.codeRecent, 10);
-  const keepRecentCode = Number.isNaN(rawRecentVal) ? 2 : Math.max(0, rawRecentVal);
-  const rawLinesVal = parseInt(options?.codeLines, 10);
-  const maxCodeLines = Number.isNaN(rawLinesVal) ? 20 : Math.max(2, rawLinesVal);
+  const keepRecentCode = parseNonNegInt(options?.codeRecent, 2);
+  const maxCodeLines = Math.max(2, parseNonNegInt(options?.codeLines, 20));
 
   const trimEnabled = applyFilters && Boolean(options?.trimEnabled);
-  const rawCharsVal = parseInt(options?.trimChars, 10);
-  const trimMaxChars = Number.isNaN(rawCharsVal) ? 1500 : Math.max(100, rawCharsVal);
+  const trimMaxChars = Math.max(100, parseNonNegInt(options?.trimChars, 1500));
   const trimMode = options?.trimMode || "head_tail";
   const trimAssistantOnly = Boolean(options?.trimAssistantOnly);
-  const redactEnabled = applyFilters && Boolean(options?.redactEnabled);
-
-  const parsed = selected.map((m) => ({ ...m, segments: splitSegments(m.text) }));
-  const codeMsgIndices = [];
-  parsed.forEach((m, idx) => {
-    if (m.segments.some((s) => s.type === "code")) codeMsgIndices.push(idx);
-  });
-  const keepCodeSet =
-    codeMode === "recent"
-      ? new Set(keepRecentCode > 0 ? codeMsgIndices.slice(-keepRecentCode) : [])
-      : null;
 
   let removedCode = 0;
   let truncatedCode = 0;
   let trimmedMsgs = 0;
   let redactedCount = 0;
 
-  const processedMessages = parsed.map((m, idx) => {
+  // Process early digest zone
+  const digestLines = earlyTurns
+    .map((m, i) => {
+      let summary = extractTurnDigest(m.text, digestMaxChars);
+      if (redactEnabled && summary) {
+        const rd = redactSensitiveText(summary, { enabled: true, customTerms });
+        summary = rd.text;
+        redactedCount += rd.count;
+      }
+      if (!summary) return "";
+      const roleTag = m.role === "user" ? "User" : "Assistant";
+      return `- **#${i + 1} ${roleTag}:** ${summary}`;
+    })
+    .filter(Boolean);
+
+  // Process recent full-depth zone
+  const parsedRecent = recentTurns.map((m) => ({ ...m, segments: splitSegments(m.text) }));
+  const codeMsgIndices = [];
+  const assistantIndices = [];
+  parsedRecent.forEach((m, idx) => {
+    if (m.segments.some((s) => s.type === "code")) codeMsgIndices.push(idx);
+    if (m.role === "assistant") assistantIndices.push(idx);
+  });
+
+  const keepCodeSet =
+    codeMode === "recent"
+      ? new Set(keepRecentCode > 0 ? codeMsgIndices.slice(-keepRecentCode) : [])
+      : null;
+
+  const protectedAssistantSet = new Set(
+    protectLastAssistant > 0 ? assistantIndices.slice(-protectLastAssistant) : []
+  );
+
+  const processedRecent = parsedRecent.map((m, idx) => {
+    const isProtected = protectedAssistantSet.has(idx);
     const cf = applyCodeFilter(m.segments, codeMode, {
       keepCodeInThisMsg: keepCodeSet ? keepCodeSet.has(idx) : false,
       maxCodeLines,
@@ -49,14 +120,18 @@ export function buildMarkdown(meta, allMessages, options, applyFilters = true) {
     truncatedCode += cf.truncated;
 
     let finalText = cf.text;
-    if (trimEnabled && (!trimAssistantOnly || m.role === "assistant")) {
+    if (
+      trimEnabled &&
+      !isProtected &&
+      (!trimAssistantOnly || m.role === "assistant")
+    ) {
       const tf = applyLongOutputFilter(finalText, trimMode, trimMaxChars);
       finalText = tf.text;
       if (tf.trimmed) trimmedMsgs++;
     }
 
     if (redactEnabled) {
-      const rd = redactSensitiveText(finalText, { enabled: true });
+      const rd = redactSensitiveText(finalText, { enabled: true, customTerms });
       finalText = rd.text;
       redactedCount += rd.count;
     }
@@ -65,26 +140,65 @@ export function buildMarkdown(meta, allMessages, options, applyFilters = true) {
   });
 
   const filterNotes = [];
+  if (genUiRemovedChars > 0) {
+    filterNotes.push(
+      isEn
+        ? `GenUI/JSX stripped (${formatNumber(genUiRemovedChars)} chars)`
+        : `GenUI/JSX dibersihkan (${formatNumber(genUiRemovedChars)} kar)`
+    );
+  }
+  if (mergeAssistant && rawNodeCount > mergedTurnCount) {
+    filterNotes.push(
+      isEn
+        ? `${rawNodeCount} nodes → ${mergedTurnCount} turns`
+        : `${rawNodeCount} node → ${mergedTurnCount} turn`
+    );
+  }
+  if (merged.skippedNarration > 0) {
+    filterNotes.push(
+      isEn
+        ? `${merged.skippedNarration} narration skipped`
+        : `${merged.skippedNarration} narasi dilewati`
+    );
+  }
+  if (roleMode === "assistant_only") {
+    filterNotes.push(isEn ? "Assistant-only" : "Khusus Assistant");
+  }
+  if (earlyTurns.length > 0) {
+    filterNotes.push(
+      isEn
+        ? `${earlyTurns.length} earlier digested + ${recentTurns.length} full recent`
+        : `${earlyTurns.length} awal diringkas + ${recentTurns.length} terbaru utuh`
+    );
+  }
   if (removedCode) {
-    filterNotes.push(isEn ? `${removedCode} code blocks removed` : `${removedCode} blok kode dihapus`);
+    filterNotes.push(
+      isEn ? `${removedCode} code blocks removed` : `${removedCode} blok kode dihapus`
+    );
   }
   if (truncatedCode) {
-    filterNotes.push(isEn ? `${truncatedCode} code blocks truncated` : `${truncatedCode} blok kode dipangkas`);
+    filterNotes.push(
+      isEn ? `${truncatedCode} code blocks truncated` : `${truncatedCode} blok kode dipangkas`
+    );
   }
   if (trimmedMsgs) {
-    filterNotes.push(isEn ? `${trimmedMsgs} long messages trimmed` : `${trimmedMsgs} pesan panjang dipotong`);
+    filterNotes.push(
+      isEn ? `${trimmedMsgs} long messages trimmed` : `${trimmedMsgs} pesan panjang dipotong`
+    );
   }
   if (redactedCount) {
-    filterNotes.push(isEn ? `${redactedCount} secrets/emails redacted` : `${redactedCount} secret/email disensor`);
+    filterNotes.push(
+      isEn ? `${redactedCount} secrets/emails redacted` : `${redactedCount} secret/email disensor`
+    );
   }
 
   const handoff = options?.handoff
     ? isEn
       ? [
           "Below is the previous conversation history being continued in a new session due to a context limit.",
-          "Use it as primary context. Do not repeat the whole transcript—briefly confirm you understand, then continue with the next instruction.",
+          "Use it as primary context. Earlier turns are condensed into key conclusions; the latest turns preserve full detail. Do not repeat the whole transcript—briefly confirm you understand, then continue with the next instruction.",
           ...(filterNotes.length
-            ? ["Note: some code blocks, long outputs, or sensitive tokens were intentionally filtered/redacted."]
+            ? ["Note: markup, older turns, code blocks, or sensitive tokens were intentionally filtered/redacted."]
             : []),
           "",
           "---",
@@ -92,9 +206,9 @@ export function buildMarkdown(meta, allMessages, options, applyFilters = true) {
         ].join("\n")
       : [
           "Berikut adalah riwayat percakapan sebelumnya yang dilanjutkan ke sesi baru karena batas limit tercapai.",
-          "Gunakan isi di bawah sebagai konteks utama. Jangan mengulang seluruh isi—konfirmasi singkat bahwa konteks sudah dipahami, lalu lanjutkan sesuai instruksi berikutnya.",
+          "Gunakan isi di bawah sebagai konteks utama. Konteks awal diringkas menjadi inti kesimpulan, sementara beberapa turn terbaru dijaga detail penuh. Jangan mengulang seluruh isi—konfirmasi singkat bahwa konteks sudah dipahami, lalu lanjutkan sesuai instruksi berikutnya.",
           ...(filterNotes.length
-            ? ["Catatan: sebagian blok kode, output panjang, atau data sensitif telah disaring/disensor sengaja demi menghemat token & menjaga privasi."]
+            ? ["Catatan: sebagian markup UI, konteks awal, blok kode, atau data sensitif telah diringkas/disensor sengaja demi efisiensi token & menjaga privasi."]
             : []),
           "",
           "---",
@@ -107,8 +221,8 @@ export function buildMarkdown(meta, allMessages, options, applyFilters = true) {
     "",
     isEn ? `- **Started:** ${dateStr}` : `- **Tanggal mulai:** ${dateStr}`,
     isEn
-      ? `- **Messages exported:** ${selected.length}${isTruncatedCount ? ` (of ${allMessages.length} total)` : ""}`
-      : `- **Pesan diekspor:** ${selected.length}${isTruncatedCount ? ` (dari total ${allMessages.length} pesan)` : ""}`,
+      ? `- **Turns exported:** ${selected.length}${isTruncatedCount ? ` (of ${roleFiltered.length} merged, ${rawNodeCount} raw nodes)` : rawNodeCount !== selected.length ? ` (from ${rawNodeCount} raw nodes)` : ""}`
+      : `- **Turn diekspor:** ${selected.length}${isTruncatedCount ? ` (dari ${roleFiltered.length} turn, ${rawNodeCount} node mentah)` : rawNodeCount !== selected.length ? ` (dari ${rawNodeCount} node mentah)` : ""}`,
     ...(filterNotes.length
       ? [isEn ? `- **Active filters:** ${filterNotes.join(", ")}` : `- **Filter aktif:** ${filterNotes.join(", ")}`]
       : []),
@@ -117,15 +231,40 @@ export function buildMarkdown(meta, allMessages, options, applyFilters = true) {
     "",
   ].join("\n");
 
-  const body = processedMessages
+  const bodyParts = [];
+  if (digestLines.length > 0) {
+    bodyParts.push(
+      isEn
+        ? `## Earlier Context Digest (${digestLines.length} turns)\n\n${digestLines.join("\n")}`
+        : `## Ringkasan Konteks Awal (${digestLines.length} turn)\n\n${digestLines.join("\n")}`
+    );
+  }
+
+  const recentMarkdown = processedRecent
     .map((m) => `### ${m.role === "user" ? "User" : "Assistant"}\n\n${m.text}`)
     .join("\n\n---\n\n");
 
-  const md = handoff + header + body;
+  if (digestLines.length > 0 && processedRecent.length > 0) {
+    bodyParts.push(
+      isEn
+        ? `## Recent Context (${processedRecent.length} turns — full depth)\n\n${recentMarkdown}`
+        : `## Konteks Terbaru (${processedRecent.length} turn — detail penuh)\n\n${recentMarkdown}`
+    );
+  } else if (recentMarkdown) {
+    bodyParts.push(recentMarkdown);
+  }
+
+  const md = handoff + header + bodyParts.join("\n\n---\n\n");
   return {
     md,
     count: selected.length,
-    total: allMessages.length,
+    total: rawNodeCount,
+    rawNodeCount,
+    mergedTurnCount,
+    earlyDigestCount: earlyTurns.length,
+    recentFullCount: recentTurns.length,
+    genUiRemovedChars,
+    skippedNarration: merged.skippedNarration,
     removedCode,
     truncatedCode,
     trimmedMsgs,

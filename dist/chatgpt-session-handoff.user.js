@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         ChatGPT Session Handoff
 // @namespace    https://github.com/aldydestra/chatgpt-session-handoff
-// @version      0.6.4
-// @description  Token-saving ChatGPT session handoff & context exporter (active branch, selective bulk picker, adaptive 429 rate limiter, resume checkpoint, disk streaming, fixed batch ZIP, secret redactor, ID/EN UI). Based on @ocombe's gist.
+// @version      0.7.0
+// @description  Token-saving ChatGPT session handoff & context exporter (two-zone digest + full recent context, GenUI/JSX cleanup, 5-tier presets, Simple/Advanced UI, selective bulk picker, adaptive 429 rate limiter, resume checkpoint, disk streaming, fixed batch ZIP, redactor, ID/EN UI). Based on @ocombe's gist.
 // @homepageURL  https://github.com/aldydestra/chatgpt-session-handoff
 // @supportURL   https://github.com/aldydestra/chatgpt-session-handoff/issues
 // @updateURL    https://raw.githubusercontent.com/aldydestra/chatgpt-session-handoff/main/dist/chatgpt-session-handoff.user.js
@@ -14,10 +14,11 @@
 // @noframes
 // ==/UserScript==
 
-// ── ChatGPT Session Handoff v0.6.4 (Context Exporter + Selective Bulk) ──
-// Modular build: Shadow DOM UI, ID/EN Toggle, Secret/Email Redactor,
-//                1-click Presets, Selective Picker, Adaptive 429 Limiter,
-//                Resume Checkpoint, File System Access API & Fixed Batch ZIP
+// ── ChatGPT Session Handoff v0.7.0 (Context Exporter + Selective Bulk) ──
+// Modular build: Two-Zone Handoff, GenUI/JSX Cleanup, 5-Tier Presets,
+//                Simple/Advanced Shadow DOM UI, ID/EN Toggle, Redactor,
+//                Selective Picker, Adaptive 429 Limiter, Resume Checkpoint,
+//                File System Access API & Fixed Batch ZIP
 // Repo: https://github.com/aldydestra/chatgpt-session-handoff
 //
 // Based on: ChatGPT Conversation Exporter by @ocombe
@@ -28,27 +29,68 @@
   "use strict";
   // ── src/core/utils.js ──
   const PRESETS = {
-    balanced: {
-      id: "balanced",
-      label: "Balanced Handoff",
-      description: "2 pesan berkode terakhir + pangkas output >1.500 kar (65%/35%)",
-      handoff: true,
+    full: {
+      id: "full",
+      label: "Full",
+      description: "Arsip mentah utuh tanpa filter",
+      handoff: false,
+      roleMode: "both",
+      stripGenUi: false,
+      collapseSandbox: false,
+      mergeAssistant: false,
+      skipNarration: false,
+      digestEarlier: false,
+      recentFullTurns: 0,
+      digestMaxChars: 220,
+      protectLastAssistant: 0,
       lastN: "",
-      codeMode: "recent",
+      codeMode: "keep",
       codeRecent: 2,
       codeLines: 20,
-      trimEnabled: true,
-      trimChars: 1500,
+      trimEnabled: false,
+      trimChars: 2500,
       trimMode: "head_tail",
       trimAssistantOnly: true,
     },
-    coding: {
-      id: "coding",
-      label: "Coding Debug",
-      description: "Semua blok kode utuh + pangkas teks panjang >2.500 kar",
+    upper_balance: {
+      id: "upper_balance",
+      label: "Upper Balance",
+      description: "Hemat zero-loss: hapus GenUI/JSX & gabung turn, semua kode & isi utuh",
       handoff: true,
+      roleMode: "both",
+      stripGenUi: true,
+      collapseSandbox: false,
+      mergeAssistant: true,
+      skipNarration: false,
+      digestEarlier: false,
+      recentFullTurns: 0,
+      digestMaxChars: 220,
+      protectLastAssistant: 4,
       lastN: "",
       codeMode: "keep",
+      codeRecent: 2,
+      codeLines: 20,
+      trimEnabled: false,
+      trimChars: 3000,
+      trimMode: "head_tail",
+      trimAssistantOnly: true,
+    },
+    balanced: {
+      id: "balanced",
+      label: "Balance",
+      description: "Handoff dua zona: ringkas konteks awal + 8 turn terbaru utuh",
+      handoff: true,
+      roleMode: "both",
+      stripGenUi: true,
+      collapseSandbox: false,
+      mergeAssistant: true,
+      skipNarration: true,
+      digestEarlier: true,
+      recentFullTurns: 8,
+      digestMaxChars: 220,
+      protectLastAssistant: 2,
+      lastN: "",
+      codeMode: "recent",
       codeRecent: 2,
       codeLines: 20,
       trimEnabled: true,
@@ -56,18 +98,50 @@
       trimMode: "head_tail",
       trimAssistantOnly: true,
     },
-    compact: {
-      id: "compact",
-      label: "Ultra-Compact",
-      description: "30 pesan terakhir, hapus semua kode, pangkas >800 kar",
+    lower_balance: {
+      id: "lower_balance",
+      label: "Lower Balance",
+      description: "Ringkas konteks awal + 6 turn terbaru mendalam, kode 1 turn terakhir",
       handoff: true,
-      lastN: "30",
-      codeMode: "strip",
-      codeRecent: 0,
-      codeLines: 15,
+      roleMode: "both",
+      stripGenUi: true,
+      collapseSandbox: true,
+      mergeAssistant: true,
+      skipNarration: true,
+      digestEarlier: true,
+      recentFullTurns: 6,
+      digestMaxChars: 170,
+      protectLastAssistant: 2,
+      lastN: "",
+      codeMode: "recent",
+      codeRecent: 1,
+      codeLines: 16,
       trimEnabled: true,
-      trimChars: 800,
-      trimMode: "head",
+      trimChars: 1500,
+      trimMode: "head_tail",
+      trimAssistantOnly: true,
+    },
+    ultra_compact: {
+      id: "ultra_compact",
+      label: "Ultra-Compact",
+      description: "Efisiensi maksimal: Assistant-only, ringkas awal + 4 turn terbaru dilindungi",
+      handoff: true,
+      roleMode: "assistant_only",
+      stripGenUi: true,
+      collapseSandbox: true,
+      mergeAssistant: true,
+      skipNarration: true,
+      digestEarlier: true,
+      recentFullTurns: 4,
+      digestMaxChars: 140,
+      protectLastAssistant: 2,
+      lastN: "",
+      codeMode: "recent",
+      codeRecent: 1,
+      codeLines: 12,
+      trimEnabled: true,
+      trimChars: 1200,
+      trimMode: "head_tail",
       trimAssistantOnly: true,
     },
   };
@@ -112,7 +186,22 @@
       statusDownloadingConvo: (shortId) => `Mengunduh percakapan ${shortId}...`,
       statusNotChatUrl: "URL bukan halaman percakapan (/c/<id>). Gunakan tab Selective Bulk untuk memilih banyak chat sekaligus.",
       labelHandoff: "Sertakan instruksi pengantar konteks sesi baru",
-      labelLastN: "Ambil N pesan terakhir:",
+      labelRedact: "Sensor API Key, Token & Email (Redactor)",
+      advancedSummary: "Pengaturan Lanjutan (Advanced)",
+      sectionTwoZone: "Handoff Dua Zona (Inti Awal + Detail Terbaru)",
+      labelDigestEarlier: "Ringkas konteks awal menjadi kesimpulan saja",
+      labelRecentFullTurns: "Jumlah turn terbaru (detail penuh):",
+      labelDigestMaxChars: "Batas karakter per ringkasan turn awal:",
+      sectionOptimize: "Pembersihan & Filter Konteks",
+      labelRoleMode: "Filter peran (role):",
+      roleBoth: "User + Assistant",
+      roleAssistantOnly: "Khusus Assistant (hapus pesan User)",
+      labelStripGenUi: "Hapus markup GenUI/JSX & SVG (zero-loss)",
+      labelCollapseSandbox: "Ringkas tautan sandbox:/ yang sudah mati",
+      labelMergeAssistant: "Gabung node Assistant berurutan menjadi 1 turn",
+      labelSkipNarration: "Lewati narasi progres antara (\"Saya akan...\")",
+      labelProtectLast: "Lindungi M jawaban Assistant terakhir dari pemotongan:",
+      labelLastN: "Batasi total N turn terakhir:",
       placeholderAll: "Semua",
       sectionCode: "Filter Blok Kode",
       codeKeep: "Utuh (jangan ubah blok kode)",
@@ -128,7 +217,8 @@
       trimHead: "Simpan awal saja",
       trimDrop: "Hapus seluruh isi (placeholder)",
       labelTrimAssistantOnly: "Terapkan hanya ke pesan Assistant (lindungi prompt User)",
-      labelRedact: "Sensor API Key, Token & Email (Redactor)",
+      labelCustomRedact: "Kata/pola kustom untuk disensor (pisah koma/baris baru):",
+      customRedactPlaceholder: "Contoh: nama-klien, domain-internal.local",
       btnCopy: "Copy Markdown",
       btnCopied: "Tersalin!",
       btnDownloadMd: "Download .md",
@@ -167,7 +257,7 @@
       footerHeuristic: "Estimasi token memakai heuristik ~karakter / 4.",
       cpSummary: (done, fail) => `Checkpoint: ${done} selesai` + (fail ? ` · ${fail} gagal` : ""),
       bulkSelectedOf: (sel, total) => `${sel} dipilih dari ${total} percakapan`,
-      statLine: (cnt, tot, chars, toks) => `${cnt}/${tot} pesan aktif · ${chars} karakter · ~${toks} token`,
+      statLine: (cnt, tot, chars, toks) => `${cnt} turn (dari ${tot} node) · ${chars} karakter · ~${toks} token`,
       statSaved: (pct, rawToks) => ` (hemat ${pct}% dari ~${rawToks})`,
     },
     en: {
@@ -179,7 +269,22 @@
       statusDownloadingConvo: (shortId) => `Downloading conversation ${shortId}...`,
       statusNotChatUrl: "Not a conversation URL (/c/<id>). Use the Selective Bulk tab to export multiple chats.",
       labelHandoff: "Include new-session handoff instructions",
-      labelLastN: "Keep last N messages:",
+      labelRedact: "Redact API Keys, Tokens & Emails",
+      advancedSummary: "Advanced Settings",
+      sectionTwoZone: "Two-Zone Handoff (Digest Earlier + Full Recent)",
+      labelDigestEarlier: "Digest earlier context into key conclusions only",
+      labelRecentFullTurns: "Recent turns to keep in full depth:",
+      labelDigestMaxChars: "Max chars per earlier turn digest:",
+      sectionOptimize: "Cleanup & Context Filters",
+      labelRoleMode: "Role filter:",
+      roleBoth: "User + Assistant",
+      roleAssistantOnly: "Assistant only (omit User messages)",
+      labelStripGenUi: "Strip GenUI/JSX & SVG markup (zero-loss)",
+      labelCollapseSandbox: "Collapse dead sandbox:/ links",
+      labelMergeAssistant: "Merge consecutive Assistant nodes into 1 turn",
+      labelSkipNarration: "Skip intermediate progress narration (\"I'll...\")",
+      labelProtectLast: "Protect last M Assistant replies from trimming:",
+      labelLastN: "Keep last N merged turns:",
       placeholderAll: "All",
       sectionCode: "Code Block Filter",
       codeKeep: "Keep all code blocks intact",
@@ -195,7 +300,8 @@
       trimHead: "Keep head only",
       trimDrop: "Drop entire body (placeholder)",
       labelTrimAssistantOnly: "Apply to Assistant messages only (protect User prompts)",
-      labelRedact: "Redact API Keys, Tokens & Emails",
+      labelCustomRedact: "Custom terms to redact (comma/newline separated):",
+      customRedactPlaceholder: "Example: client-name, internal.local",
       btnCopy: "Copy Markdown",
       btnCopied: "Copied!",
       btnDownloadMd: "Download .md",
@@ -234,7 +340,7 @@
       footerHeuristic: "Token estimate uses a ~chars / 4 heuristic.",
       cpSummary: (done, fail) => `Checkpoint: ${done} done` + (fail ? ` · ${fail} failed` : ""),
       bulkSelectedOf: (sel, total) => `${sel} selected of ${total} conversations`,
-      statLine: (cnt, tot, chars, toks) => `${cnt}/${tot} active msgs · ${chars} chars · ~${toks} tokens`,
+      statLine: (cnt, tot, chars, toks) => `${cnt} turns (from ${tot} nodes) · ${chars} chars · ~${toks} tokens`,
       statSaved: (pct, rawToks) => ` (saved ${pct}% from ~${rawToks})`,
     },
   };
@@ -517,6 +623,218 @@
     };
   }
 
+  // ── src/core/context-optimizer.js ──
+  const GENUI_SELF_CLOSING_RE =
+    /<(?:spacer|divider|icon|AsyncImage|Chart|Image|Avatar|Spinner|Skeleton|Progress|Divider|Spacer|Icon)\b[^>]*\/?>/gi;
+
+  const GENUI_PAIR_TAG_RE =
+    /<\/?(?:row|col|column|box|card|grid|grid-item|stack|hstack|vstack|flex|panel|section|header|footer|text|title|subtitle|caption|label|badge|pill|chip|tag|button|checkbox|radio|switch|input|select|option|Link|Cite|Citation|Chart|AsyncImage|Tooltip|Popover|Modal|Dialog|Drawer|Tabs|Tab|Accordion|Collapse|Table|table|thead|tbody|tfoot|tr|td|th)\b[^>]*>/gi;
+
+  const GENUI_CTRL_LINE_RE =
+    /^\s*\{(?:#(?:each|if|await|key)|:(?:else|then|catch)|\/(?:each|if|await|key)|@body|@html|@const|@debug)[^}]*\}\s*$/gm;
+
+  const GENUI_INLINE_CTRL_RE =
+    /\{(?:#(?:each|if)|:(?:else)|\/(?:each|if)|@body)[^}]*\}/g;
+
+  const INLINE_SVG_RE = /<svg\b[^>]*>[\s\S]*?<\/svg>/gi;
+
+  const SANDBOX_LINK_RE = /\[([^\]]+)\]\(sandbox:\/[^)]+\)/g;
+
+  const NARRATION_START_RE =
+    /^(?:saya akan|aku akan|mari kita|saya sedang|sedang (?:memeriksa|mengecek|menganalisis|membaca|memproses|mencari|menyiapkan|membuat|memperbarui)|sekarang saya akan|baik,? saya akan|oke,? saya akan|langkah berikutnya|i['’]?ll\b|i will\b|let me\b|i am (?:going to|checking|analyzing|reading|updating|searching|preparing|reviewing)|checking\b|searching\b|analyzing\b|reading\b|updating\b|now i['’]?ll\b|next,? i['’]?ll\b|sure,? let me\b|got it[.,!]? (?:i['’]?ll|let me)\b)/i;
+
+  const CONCLUSION_LINE_RE =
+    /^(?:#{1,6}\s*)?(?:\*\*)?(?:kesimpulan|ringkasan|inti|hasil|rekomendasi|keputusan|solusi|status|tl;?dr|conclusion|summary|key takeaway|takeaway|result|decision|recommendation|fix|final answer|bottom line|selesai|berhasil|done)\b/i;
+
+  function stripGenUiPlainText(text, collapseSandboxLinks = false) {
+    let out = String(text || "");
+    out = out.replace(INLINE_SVG_RE, "");
+    out = out.replace(GENUI_CTRL_LINE_RE, "");
+    out = out.replace(GENUI_INLINE_CTRL_RE, "");
+    out = out.replace(GENUI_SELF_CLOSING_RE, "");
+    out = out.replace(GENUI_PAIR_TAG_RE, "");
+    if (collapseSandboxLinks) {
+      out = out.replace(SANDBOX_LINK_RE, "$1 [sandbox]");
+    }
+    out = out.replace(/[ \t]+\n/g, "\n");
+    out = out.replace(/\n{3,}/g, "\n\n");
+    return out;
+  }
+  function stripGenUiMarkup(text, options = {}) {
+    const src = String(text || "");
+    if (!src) return { text: "", removedChars: 0 };
+
+    const collapseSandboxLinks = Boolean(options.collapseSandboxLinks);
+    const segments = splitSegments(src);
+    let removedChars = 0;
+
+    const rebuilt = segments
+      .map((seg) => {
+        if (seg.type === "code") return seg.content;
+        const cleaned = stripGenUiPlainText(seg.content, collapseSandboxLinks);
+        const diff = seg.content.length - cleaned.length;
+        if (diff > 0) removedChars += diff;
+        return cleaned;
+      })
+      .join("\n")
+      .replace(/\n{3,}/g, "\n\n")
+      .trim();
+
+    return { text: rebuilt, removedChars };
+  }
+  function isIntermediateNarration(text) {
+    const src = String(text || "").trim();
+    if (!src) return true;
+    if (src.length > 420) return false;
+    if (/```|~~~/.test(src)) return false;
+    if (/^#{1,3}\s+/m.test(src)) return false;
+    if (NARRATION_START_RE.test(src)) return true;
+    return false;
+  }
+  function mergeConsecutiveTurns(messages, options = {}) {
+    const src = Array.isArray(messages) ? messages : [];
+    const mergeAssistant = options.mergeAssistant !== false;
+    const skipNarration = Boolean(options.skipNarration);
+
+    if (!src.length) {
+      return { turns: [], skippedNarration: 0, mergedFromCount: 0 };
+    }
+
+    let skippedNarration = 0;
+    const turns = [];
+
+    for (let i = 0; i < src.length; i++) {
+      const msg = src[i];
+      if (!msg) continue;
+
+      if (!mergeAssistant || msg.role !== "assistant") {
+        turns.push({ role: msg.role, text: String(msg.text || ""), nodeCount: 1 });
+        continue;
+      }
+
+      const group = [msg];
+      while (i + 1 < src.length && src[i + 1]?.role === "assistant") {
+        i++;
+        group.push(src[i]);
+      }
+
+      let kept = group;
+      if (skipNarration && group.length > 1) {
+        const substantive = group.filter((m) => !isIntermediateNarration(m.text));
+        if (substantive.length > 0) {
+          skippedNarration += group.length - substantive.length;
+          kept = substantive;
+        } else {
+          skippedNarration += group.length - 1;
+          kept = [group[group.length - 1]];
+        }
+      }
+
+      const combined = kept
+        .map((m) => String(m.text || "").trim())
+        .filter(Boolean)
+        .join("\n\n");
+
+      turns.push({
+        role: "assistant",
+        text: combined,
+        nodeCount: group.length,
+      });
+    }
+
+    return { turns, skippedNarration, mergedFromCount: src.length };
+  }
+  function applyRoleFilter(messages, roleMode = "both") {
+    const src = Array.isArray(messages) ? messages : [];
+    if (roleMode === "assistant_only") {
+      return src.filter((m) => m.role === "assistant");
+    }
+    return src;
+  }
+
+  function cleanSingleLine(str) {
+    return String(str || "")
+      .replace(/\s+/g, " ")
+      .replace(/^[-*•]\s+/, "")
+      .replace(/^#{1,6}\s+/, "")
+      .trim();
+  }
+
+  function clipAtBoundary(str, maxChars) {
+    const src = String(str || "").trim();
+    if (src.length <= maxChars) return src;
+    const slice = src.slice(0, maxChars);
+    const sentenceEnd = Math.max(slice.lastIndexOf(". "), slice.lastIndexOf("! "), slice.lastIndexOf("? "));
+    if (sentenceEnd >= Math.floor(maxChars * 0.55)) {
+      return slice.slice(0, sentenceEnd + 1).trim();
+    }
+    const spaceIdx = slice.lastIndexOf(" ");
+    if (spaceIdx >= Math.floor(maxChars * 0.6)) {
+      return slice.slice(0, spaceIdx).trim() + "…";
+    }
+    return slice.trim() + "…";
+  }
+  function extractTurnDigest(text, maxChars = 200) {
+    const raw = String(text || "").trim();
+    if (!raw) return "";
+
+    const budget = Math.max(60, parseInt(maxChars, 10) || 200);
+    const segments = splitSegments(raw);
+    const codeLangs = [];
+
+    const textOnly = segments
+      .map((seg) => {
+        if (seg.type === "code") {
+          codeLangs.push(seg.lang ? `${seg.lang} (${seg.lineCount}L)` : `${seg.lineCount}L`);
+          return "";
+        }
+        return seg.content;
+      })
+      .join("\n")
+      .trim();
+
+    const lines = textOnly
+      .split("\n")
+      .map((l) => l.trim())
+      .filter((l) => l && !/^---+$/.test(l));
+
+    if (!lines.length) {
+      return codeLangs.length ? `[Kode: ${codeLangs.slice(0, 3).join(", ")}]` : "";
+    }
+
+    // Prioritaskan baris kesimpulan/keputusan/hasil jika ada
+    const conclusionLines = lines.filter((l) => CONCLUSION_LINE_RE.test(l));
+    let pick = "";
+
+    if (conclusionLines.length) {
+      const firstIdx = lines.indexOf(conclusionLines[0]);
+      const gathered = [cleanSingleLine(conclusionLines[0])];
+      if (firstIdx !== -1 && firstIdx + 1 < lines.length) {
+        const next = cleanSingleLine(lines[firstIdx + 1]);
+        if (next && next.length > 8) gathered.push(next);
+      }
+      pick = gathered.join(" — ");
+    } else if (lines.length === 1) {
+      pick = cleanSingleLine(lines[0]);
+    } else {
+      // Ambil inti kalimat awal (topik) + kalimat terakhir (hasil) jika panjang
+      const first = cleanSingleLine(lines[0]);
+      const last = cleanSingleLine(lines[lines.length - 1]);
+      if (first && last && first !== last && first.length + last.length > budget * 0.85) {
+        const half = Math.max(40, Math.floor(budget * 0.5));
+        pick = `${clipAtBoundary(first, half)} … ${clipAtBoundary(last, budget - half)}`;
+      } else {
+        pick = lines.map(cleanSingleLine).join(" ");
+      }
+    }
+
+    let result = clipAtBoundary(pick, budget);
+    if (codeLangs.length) {
+      result += ` [kode: ${codeLangs.slice(0, 2).join(", ")}${codeLangs.length > 2 ? ", +" + (codeLangs.length - 2) : ""}]`;
+    }
+    return result;
+  }
+
   // ── src/core/redactor.js ──
   const REDACTION_RULES = [
     {
@@ -548,20 +866,41 @@
       pattern: /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g,
     },
   ];
+
+  function escapeRegExp(str) {
+    return String(str).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  }
+  function parseCustomRedactTerms(raw) {
+    if (!raw) return [];
+    const items = Array.isArray(raw) ? raw : String(raw).split(/[\n,]+/);
+    const seen = new Set();
+    const out = [];
+    for (const item of items) {
+      const clean = String(item || "").trim();
+      if (clean.length < 2) continue;
+      const key = clean.toLowerCase();
+      if (!seen.has(key)) {
+        seen.add(key);
+        out.push(clean);
+      }
+    }
+    return out.sort((a, b) => b.length - a.length);
+  }
   function redactSensitiveText(text, options = {}) {
     const src = String(text || "");
     if (!options.enabled) {
       return {
         text: src,
         count: 0,
-        counts: { apiKeys: 0, tokens: 0, envSecrets: 0, emails: 0 },
+        counts: { apiKeys: 0, tokens: 0, envSecrets: 0, emails: 0, custom: 0 },
       };
     }
 
     const redactEmails = options.redactEmails !== false;
     const redactSecrets = options.redactSecrets !== false;
+    const customTerms = parseCustomRedactTerms(options.customTerms);
 
-    const counts = { apiKeys: 0, tokens: 0, envSecrets: 0, emails: 0 };
+    const counts = { apiKeys: 0, tokens: 0, envSecrets: 0, emails: 0, custom: 0 };
     let out = src;
 
     for (const rule of REDACTION_RULES) {
@@ -575,49 +914,121 @@
       });
     }
 
-    const count = counts.apiKeys + counts.tokens + counts.envSecrets + counts.emails;
+    for (const term of customTerms) {
+      const re = new RegExp(escapeRegExp(term), "gi");
+      out = out.replace(re, () => {
+        counts.custom++;
+        return "[REDACTED_CUSTOM]";
+      });
+    }
+
+    const count = counts.apiKeys + counts.tokens + counts.envSecrets + counts.emails + counts.custom;
     return { text: out, count, counts };
   }
 
   // ── src/core/markdown.js ──
-  function buildMarkdown(meta, allMessages, options, applyFilters = true) {
+  function parseNonNegInt(val, fallback) {
+    const n = parseInt(val, 10);
+    return Number.isNaN(n) ? fallback : Math.max(0, n);
+  }
+  function buildMarkdown(meta, allMessages, options = {}, applyFilters = true) {
     const title = meta?.title || "Untitled";
     const dateStr = meta?.dateStr || "-";
     const isEn = options?.lang === "en";
+    const rawNodeCount = Array.isArray(allMessages) ? allMessages.length : 0;
+
+    const stripGenUi = applyFilters && Boolean(options?.stripGenUi);
+    const collapseSandbox = applyFilters && Boolean(options?.collapseSandbox);
+    const mergeAssistant = applyFilters && Boolean(options?.mergeAssistant);
+    const skipNarration = applyFilters && Boolean(options?.skipNarration);
+    const roleMode = applyFilters ? options?.roleMode || "both" : "both";
+    const digestEarlier = applyFilters && Boolean(options?.digestEarlier);
+    const recentFullTurns = parseNonNegInt(options?.recentFullTurns, 0);
+    const digestMaxChars = Math.max(60, parseNonNegInt(options?.digestMaxChars, 200));
+    const protectLastAssistant = parseNonNegInt(options?.protectLastAssistant, 0);
+
+    const redactEnabled = applyFilters && Boolean(options?.redactEnabled);
+    const customTerms = options?.customRedactTerms || "";
+
+    let genUiRemovedChars = 0;
+    const cleanedMessages = (allMessages || []).map((m) => {
+      if (!stripGenUi && !collapseSandbox) {
+        return { role: m.role, text: String(m.text || "") };
+      }
+      const res = stripGenUiMarkup(m.text, { collapseSandboxLinks: collapseSandbox });
+      genUiRemovedChars += res.removedChars;
+      return { role: m.role, text: res.text };
+    });
+
+    const merged = mergeConsecutiveTurns(cleanedMessages, {
+      mergeAssistant,
+      skipNarration,
+    });
+    const roleFiltered = applyRoleFilter(merged.turns, roleMode);
+    const mergedTurnCount = roleFiltered.length;
 
     const keepLast = parseInt(options?.lastN, 10);
-    const selected = keepLast > 0 ? allMessages.slice(-keepLast) : allMessages;
-    const isTruncatedCount = keepLast > 0 && keepLast < allMessages.length;
+    const selected = keepLast > 0 ? roleFiltered.slice(-keepLast) : roleFiltered;
+    const isTruncatedCount = keepLast > 0 && keepLast < roleFiltered.length;
+
+    // Two-Zone Split: early turns -> compact extractive digest, recent turns -> full depth
+    let earlyTurns = [];
+    let recentTurns = selected;
+    if (digestEarlier && recentFullTurns > 0 && selected.length > recentFullTurns) {
+      const splitIdx = selected.length - recentFullTurns;
+      earlyTurns = selected.slice(0, splitIdx);
+      recentTurns = selected.slice(splitIdx);
+    }
 
     const codeMode = applyFilters ? options?.codeMode || "keep" : "keep";
-    const rawRecentVal = parseInt(options?.codeRecent, 10);
-    const keepRecentCode = Number.isNaN(rawRecentVal) ? 2 : Math.max(0, rawRecentVal);
-    const rawLinesVal = parseInt(options?.codeLines, 10);
-    const maxCodeLines = Number.isNaN(rawLinesVal) ? 20 : Math.max(2, rawLinesVal);
+    const keepRecentCode = parseNonNegInt(options?.codeRecent, 2);
+    const maxCodeLines = Math.max(2, parseNonNegInt(options?.codeLines, 20));
 
     const trimEnabled = applyFilters && Boolean(options?.trimEnabled);
-    const rawCharsVal = parseInt(options?.trimChars, 10);
-    const trimMaxChars = Number.isNaN(rawCharsVal) ? 1500 : Math.max(100, rawCharsVal);
+    const trimMaxChars = Math.max(100, parseNonNegInt(options?.trimChars, 1500));
     const trimMode = options?.trimMode || "head_tail";
     const trimAssistantOnly = Boolean(options?.trimAssistantOnly);
-    const redactEnabled = applyFilters && Boolean(options?.redactEnabled);
-
-    const parsed = selected.map((m) => ({ ...m, segments: splitSegments(m.text) }));
-    const codeMsgIndices = [];
-    parsed.forEach((m, idx) => {
-      if (m.segments.some((s) => s.type === "code")) codeMsgIndices.push(idx);
-    });
-    const keepCodeSet =
-      codeMode === "recent"
-        ? new Set(keepRecentCode > 0 ? codeMsgIndices.slice(-keepRecentCode) : [])
-        : null;
 
     let removedCode = 0;
     let truncatedCode = 0;
     let trimmedMsgs = 0;
     let redactedCount = 0;
 
-    const processedMessages = parsed.map((m, idx) => {
+    // Process early digest zone
+    const digestLines = earlyTurns
+      .map((m, i) => {
+        let summary = extractTurnDigest(m.text, digestMaxChars);
+        if (redactEnabled && summary) {
+          const rd = redactSensitiveText(summary, { enabled: true, customTerms });
+          summary = rd.text;
+          redactedCount += rd.count;
+        }
+        if (!summary) return "";
+        const roleTag = m.role === "user" ? "User" : "Assistant";
+        return `- **#${i + 1} ${roleTag}:** ${summary}`;
+      })
+      .filter(Boolean);
+
+    // Process recent full-depth zone
+    const parsedRecent = recentTurns.map((m) => ({ ...m, segments: splitSegments(m.text) }));
+    const codeMsgIndices = [];
+    const assistantIndices = [];
+    parsedRecent.forEach((m, idx) => {
+      if (m.segments.some((s) => s.type === "code")) codeMsgIndices.push(idx);
+      if (m.role === "assistant") assistantIndices.push(idx);
+    });
+
+    const keepCodeSet =
+      codeMode === "recent"
+        ? new Set(keepRecentCode > 0 ? codeMsgIndices.slice(-keepRecentCode) : [])
+        : null;
+
+    const protectedAssistantSet = new Set(
+      protectLastAssistant > 0 ? assistantIndices.slice(-protectLastAssistant) : []
+    );
+
+    const processedRecent = parsedRecent.map((m, idx) => {
+      const isProtected = protectedAssistantSet.has(idx);
       const cf = applyCodeFilter(m.segments, codeMode, {
         keepCodeInThisMsg: keepCodeSet ? keepCodeSet.has(idx) : false,
         maxCodeLines,
@@ -626,14 +1037,18 @@
       truncatedCode += cf.truncated;
 
       let finalText = cf.text;
-      if (trimEnabled && (!trimAssistantOnly || m.role === "assistant")) {
+      if (
+        trimEnabled &&
+        !isProtected &&
+        (!trimAssistantOnly || m.role === "assistant")
+      ) {
         const tf = applyLongOutputFilter(finalText, trimMode, trimMaxChars);
         finalText = tf.text;
         if (tf.trimmed) trimmedMsgs++;
       }
 
       if (redactEnabled) {
-        const rd = redactSensitiveText(finalText, { enabled: true });
+        const rd = redactSensitiveText(finalText, { enabled: true, customTerms });
         finalText = rd.text;
         redactedCount += rd.count;
       }
@@ -642,26 +1057,65 @@
     });
 
     const filterNotes = [];
+    if (genUiRemovedChars > 0) {
+      filterNotes.push(
+        isEn
+          ? `GenUI/JSX stripped (${formatNumber(genUiRemovedChars)} chars)`
+          : `GenUI/JSX dibersihkan (${formatNumber(genUiRemovedChars)} kar)`
+      );
+    }
+    if (mergeAssistant && rawNodeCount > mergedTurnCount) {
+      filterNotes.push(
+        isEn
+          ? `${rawNodeCount} nodes → ${mergedTurnCount} turns`
+          : `${rawNodeCount} node → ${mergedTurnCount} turn`
+      );
+    }
+    if (merged.skippedNarration > 0) {
+      filterNotes.push(
+        isEn
+          ? `${merged.skippedNarration} narration skipped`
+          : `${merged.skippedNarration} narasi dilewati`
+      );
+    }
+    if (roleMode === "assistant_only") {
+      filterNotes.push(isEn ? "Assistant-only" : "Khusus Assistant");
+    }
+    if (earlyTurns.length > 0) {
+      filterNotes.push(
+        isEn
+          ? `${earlyTurns.length} earlier digested + ${recentTurns.length} full recent`
+          : `${earlyTurns.length} awal diringkas + ${recentTurns.length} terbaru utuh`
+      );
+    }
     if (removedCode) {
-      filterNotes.push(isEn ? `${removedCode} code blocks removed` : `${removedCode} blok kode dihapus`);
+      filterNotes.push(
+        isEn ? `${removedCode} code blocks removed` : `${removedCode} blok kode dihapus`
+      );
     }
     if (truncatedCode) {
-      filterNotes.push(isEn ? `${truncatedCode} code blocks truncated` : `${truncatedCode} blok kode dipangkas`);
+      filterNotes.push(
+        isEn ? `${truncatedCode} code blocks truncated` : `${truncatedCode} blok kode dipangkas`
+      );
     }
     if (trimmedMsgs) {
-      filterNotes.push(isEn ? `${trimmedMsgs} long messages trimmed` : `${trimmedMsgs} pesan panjang dipotong`);
+      filterNotes.push(
+        isEn ? `${trimmedMsgs} long messages trimmed` : `${trimmedMsgs} pesan panjang dipotong`
+      );
     }
     if (redactedCount) {
-      filterNotes.push(isEn ? `${redactedCount} secrets/emails redacted` : `${redactedCount} secret/email disensor`);
+      filterNotes.push(
+        isEn ? `${redactedCount} secrets/emails redacted` : `${redactedCount} secret/email disensor`
+      );
     }
 
     const handoff = options?.handoff
       ? isEn
         ? [
             "Below is the previous conversation history being continued in a new session due to a context limit.",
-            "Use it as primary context. Do not repeat the whole transcript—briefly confirm you understand, then continue with the next instruction.",
+            "Use it as primary context. Earlier turns are condensed into key conclusions; the latest turns preserve full detail. Do not repeat the whole transcript—briefly confirm you understand, then continue with the next instruction.",
             ...(filterNotes.length
-              ? ["Note: some code blocks, long outputs, or sensitive tokens were intentionally filtered/redacted."]
+              ? ["Note: markup, older turns, code blocks, or sensitive tokens were intentionally filtered/redacted."]
               : []),
             "",
             "---",
@@ -669,9 +1123,9 @@
           ].join("\n")
         : [
             "Berikut adalah riwayat percakapan sebelumnya yang dilanjutkan ke sesi baru karena batas limit tercapai.",
-            "Gunakan isi di bawah sebagai konteks utama. Jangan mengulang seluruh isi—konfirmasi singkat bahwa konteks sudah dipahami, lalu lanjutkan sesuai instruksi berikutnya.",
+            "Gunakan isi di bawah sebagai konteks utama. Konteks awal diringkas menjadi inti kesimpulan, sementara beberapa turn terbaru dijaga detail penuh. Jangan mengulang seluruh isi—konfirmasi singkat bahwa konteks sudah dipahami, lalu lanjutkan sesuai instruksi berikutnya.",
             ...(filterNotes.length
-              ? ["Catatan: sebagian blok kode, output panjang, atau data sensitif telah disaring/disensor sengaja demi menghemat token & menjaga privasi."]
+              ? ["Catatan: sebagian markup UI, konteks awal, blok kode, atau data sensitif telah diringkas/disensor sengaja demi efisiensi token & menjaga privasi."]
               : []),
             "",
             "---",
@@ -684,8 +1138,8 @@
       "",
       isEn ? `- **Started:** ${dateStr}` : `- **Tanggal mulai:** ${dateStr}`,
       isEn
-        ? `- **Messages exported:** ${selected.length}${isTruncatedCount ? ` (of ${allMessages.length} total)` : ""}`
-        : `- **Pesan diekspor:** ${selected.length}${isTruncatedCount ? ` (dari total ${allMessages.length} pesan)` : ""}`,
+        ? `- **Turns exported:** ${selected.length}${isTruncatedCount ? ` (of ${roleFiltered.length} merged, ${rawNodeCount} raw nodes)` : rawNodeCount !== selected.length ? ` (from ${rawNodeCount} raw nodes)` : ""}`
+        : `- **Turn diekspor:** ${selected.length}${isTruncatedCount ? ` (dari ${roleFiltered.length} turn, ${rawNodeCount} node mentah)` : rawNodeCount !== selected.length ? ` (dari ${rawNodeCount} node mentah)` : ""}`,
       ...(filterNotes.length
         ? [isEn ? `- **Active filters:** ${filterNotes.join(", ")}` : `- **Filter aktif:** ${filterNotes.join(", ")}`]
         : []),
@@ -694,15 +1148,40 @@
       "",
     ].join("\n");
 
-    const body = processedMessages
+    const bodyParts = [];
+    if (digestLines.length > 0) {
+      bodyParts.push(
+        isEn
+          ? `## Earlier Context Digest (${digestLines.length} turns)\n\n${digestLines.join("\n")}`
+          : `## Ringkasan Konteks Awal (${digestLines.length} turn)\n\n${digestLines.join("\n")}`
+      );
+    }
+
+    const recentMarkdown = processedRecent
       .map((m) => `### ${m.role === "user" ? "User" : "Assistant"}\n\n${m.text}`)
       .join("\n\n---\n\n");
 
-    const md = handoff + header + body;
+    if (digestLines.length > 0 && processedRecent.length > 0) {
+      bodyParts.push(
+        isEn
+          ? `## Recent Context (${processedRecent.length} turns — full depth)\n\n${recentMarkdown}`
+          : `## Konteks Terbaru (${processedRecent.length} turn — detail penuh)\n\n${recentMarkdown}`
+      );
+    } else if (recentMarkdown) {
+      bodyParts.push(recentMarkdown);
+    }
+
+    const md = handoff + header + bodyParts.join("\n\n---\n\n");
     return {
       md,
       count: selected.length,
-      total: allMessages.length,
+      total: rawNodeCount,
+      rawNodeCount,
+      mergedTurnCount,
+      earlyDigestCount: earlyTurns.length,
+      recentFullCount: recentTurns.length,
+      genUiRemovedChars,
+      skippedNarration: merged.skippedNarration,
       removedCode,
       truncatedCode,
       trimmedMsgs,
@@ -1866,6 +2345,63 @@
     background: #3b82f6;
     color: #ffffff;
   }
+
+  /* Expandable Advanced Settings Panel */
+  .advanced-panel {
+    border: 1px solid #334155;
+    border-radius: 10px;
+    background: rgba(15, 23, 42, 0.55);
+    margin-bottom: 12px;
+    overflow: hidden;
+  }
+
+  .advanced-summary {
+    list-style: none;
+    cursor: pointer;
+    padding: 10px 12px;
+    font-size: 12px;
+    font-weight: 700;
+    color: #cbd5e1;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    user-select: none;
+    transition: background 0.15s, color 0.15s;
+  }
+
+  .advanced-summary::-webkit-details-marker {
+    display: none;
+  }
+
+  .advanced-summary::after {
+    content: "▸";
+    color: #64748b;
+    font-size: 12px;
+    transition: transform 0.15s ease;
+  }
+
+  .advanced-panel[open] > .advanced-summary {
+    border-bottom: 1px solid #334155;
+    color: #f8fafc;
+  }
+
+  .advanced-panel[open] > .advanced-summary::after {
+    transform: rotate(90deg);
+    color: #60a5fa;
+  }
+
+  .advanced-summary:hover {
+    background: rgba(30, 41, 59, 0.7);
+    color: #f8fafc;
+  }
+
+  .advanced-body {
+    padding: 10px 12px 2px;
+  }
+
+  .preset-btn {
+    min-width: 96px;
+  }
   `;
 
   // ── src/ui/modal-shadow.js ──
@@ -1894,7 +2430,7 @@
           <div class="header">
             <div class="title-wrap">
               <h2 id="cge-title">ChatGPT Session Handoff</h2>
-              <span class="badge">v0.6.4 · Shadow DOM</span>
+              <span class="badge">v0.7.0 · Shadow DOM</span>
             </div>
             <div class="header-actions">
               <div class="lang-toggle" role="group" aria-label="Language">
@@ -1917,6 +2453,7 @@
             <div class="controls" id="cge-controls">
               <div class="stats" id="cge-stats"></div>
 
+              <!-- SIMPLE MODE (DEFAULT) -->
               <div class="presets" id="cge-presets">
                 ${presetButtonsHtml}
               </div>
@@ -1930,54 +2467,116 @@
                   <input type="checkbox" id="cge-redact" />
                   <span data-i18n="labelRedact"></span>
                 </label>
-                <label class="row">
-                  <span data-i18n="labelLastN"></span>
-                  <input type="number" id="cge-last" min="1" placeholder="Semua" />
-                </label>
               </div>
 
-              <div class="card-section">
-                <div class="section-label" data-i18n="sectionCode"></div>
-                <select id="cge-code-mode">
-                  <option value="keep" data-i18n="codeKeep"></option>
-                  <option value="recent" data-i18n="codeRecent"></option>
-                  <option value="truncate" data-i18n="codeTruncate"></option>
-                  <option value="strip" data-i18n="codeStrip"></option>
-                </select>
-                <div class="sub-row" id="cge-code-recent-wrap">
-                  <span data-i18n="labelCodeRecent"></span>
-                  <input type="number" id="cge-code-recent" min="0" value="2" />
-                </div>
-                <div class="sub-row" id="cge-code-lines-wrap">
-                  <span data-i18n="labelCodeLines"></span>
-                  <input type="number" id="cge-code-lines" min="2" value="20" />
-                </div>
-              </div>
+              <!-- ADVANCED MODE (EXPANDABLE) -->
+              <details class="advanced-panel" id="cge-advanced-panel">
+                <summary class="advanced-summary" data-i18n="advancedSummary"></summary>
+                <div class="advanced-body">
+                  <div class="card-section">
+                    <div class="section-label" data-i18n="sectionTwoZone"></div>
+                    <div class="general-opts" style="margin-bottom:0">
+                      <label class="check-label">
+                        <input type="checkbox" id="cge-digest-earlier" checked />
+                        <span data-i18n="labelDigestEarlier"></span>
+                      </label>
+                      <div class="sub-row visible" id="cge-twozone-wrap">
+                        <span data-i18n="labelRecentFullTurns"></span>
+                        <input type="number" id="cge-recent-full" min="1" value="8" />
+                      </div>
+                      <div class="sub-row visible" id="cge-digest-chars-wrap">
+                        <span data-i18n="labelDigestMaxChars"></span>
+                        <input type="number" id="cge-digest-chars" min="60" max="600" step="20" value="220" />
+                      </div>
+                    </div>
+                  </div>
 
-              <div class="card-section">
-                <label class="check-label section-title">
-                  <input type="checkbox" id="cge-trim-enabled" />
-                  <span data-i18n="sectionTrim"></span>
-                </label>
-                <div class="trim-options" id="cge-trim-options">
-                  <label class="row">
-                    <span data-i18n="labelTrimChars"></span>
-                    <input type="number" id="cge-trim-chars" min="100" step="100" value="1500" />
-                  </label>
-                  <label class="row">
-                    <span data-i18n="labelTrimMode"></span>
-                    <select id="cge-trim-mode" style="width:auto;min-width:210px">
-                      <option value="head_tail" data-i18n="trimHeadTail"></option>
-                      <option value="head" data-i18n="trimHead"></option>
-                      <option value="drop" data-i18n="trimDrop"></option>
+                  <div class="card-section">
+                    <div class="section-label" data-i18n="sectionOptimize"></div>
+                    <div class="general-opts" style="margin-bottom:0">
+                      <label class="row">
+                        <span data-i18n="labelRoleMode"></span>
+                        <select id="cge-role-mode" style="width:auto;min-width:215px">
+                          <option value="both" data-i18n="roleBoth"></option>
+                          <option value="assistant_only" data-i18n="roleAssistantOnly"></option>
+                        </select>
+                      </label>
+                      <label class="check-label">
+                        <input type="checkbox" id="cge-strip-genui" checked />
+                        <span data-i18n="labelStripGenUi"></span>
+                      </label>
+                      <label class="check-label">
+                        <input type="checkbox" id="cge-collapse-sandbox" />
+                        <span data-i18n="labelCollapseSandbox"></span>
+                      </label>
+                      <label class="check-label">
+                        <input type="checkbox" id="cge-merge-assistant" checked />
+                        <span data-i18n="labelMergeAssistant"></span>
+                      </label>
+                      <label class="check-label">
+                        <input type="checkbox" id="cge-skip-narration" checked />
+                        <span data-i18n="labelSkipNarration"></span>
+                      </label>
+                      <label class="row">
+                        <span data-i18n="labelProtectLast"></span>
+                        <input type="number" id="cge-protect-last" min="0" value="2" />
+                      </label>
+                      <label class="row">
+                        <span data-i18n="labelLastN"></span>
+                        <input type="number" id="cge-last" min="1" placeholder="Semua" />
+                      </label>
+                    </div>
+                  </div>
+
+                  <div class="card-section">
+                    <div class="section-label" data-i18n="sectionCode"></div>
+                    <select id="cge-code-mode">
+                      <option value="keep" data-i18n="codeKeep"></option>
+                      <option value="recent" data-i18n="codeRecent"></option>
+                      <option value="truncate" data-i18n="codeTruncate"></option>
+                      <option value="strip" data-i18n="codeStrip"></option>
                     </select>
-                  </label>
-                  <label class="check-label">
-                    <input type="checkbox" id="cge-trim-assistant-only" checked />
-                    <span data-i18n="labelTrimAssistantOnly"></span>
-                  </label>
+                    <div class="sub-row" id="cge-code-recent-wrap">
+                      <span data-i18n="labelCodeRecent"></span>
+                      <input type="number" id="cge-code-recent" min="0" value="2" />
+                    </div>
+                    <div class="sub-row" id="cge-code-lines-wrap">
+                      <span data-i18n="labelCodeLines"></span>
+                      <input type="number" id="cge-code-lines" min="2" value="20" />
+                    </div>
+                  </div>
+
+                  <div class="card-section">
+                    <label class="check-label section-title">
+                      <input type="checkbox" id="cge-trim-enabled" />
+                      <span data-i18n="sectionTrim"></span>
+                    </label>
+                    <div class="trim-options" id="cge-trim-options">
+                      <label class="row">
+                        <span data-i18n="labelTrimChars"></span>
+                        <input type="number" id="cge-trim-chars" min="100" step="100" value="2500" />
+                      </label>
+                      <label class="row">
+                        <span data-i18n="labelTrimMode"></span>
+                        <select id="cge-trim-mode" style="width:auto;min-width:210px">
+                          <option value="head_tail" data-i18n="trimHeadTail"></option>
+                          <option value="head" data-i18n="trimHead"></option>
+                          <option value="drop" data-i18n="trimDrop"></option>
+                        </select>
+                      </label>
+                      <label class="check-label">
+                        <input type="checkbox" id="cge-trim-assistant-only" checked />
+                        <span data-i18n="labelTrimAssistantOnly"></span>
+                      </label>
+                    </div>
+                  </div>
+
+                  <div class="card-section">
+                    <div class="section-label" data-i18n="labelCustomRedact"></div>
+                    <textarea class="manual-ta" id="cge-custom-redact" style="height:48px;margin-top:0"></textarea>
+                  </div>
                 </div>
-              </div>
+              </details>
 
               <div class="actions">
                 <button type="button" class="btn btn-copy" id="cge-copy" data-i18n="btnCopy"></button>
@@ -2096,6 +2695,18 @@
       presetBtns: Array.from(shadow.querySelectorAll(".preset-btn")),
       handoff: $("#cge-handoff"),
       redact: $("#cge-redact"),
+      customRedact: $("#cge-custom-redact"),
+      digestEarlier: $("#cge-digest-earlier"),
+      twoZoneWrap: $("#cge-twozone-wrap"),
+      digestCharsWrap: $("#cge-digest-chars-wrap"),
+      recentFull: $("#cge-recent-full"),
+      digestChars: $("#cge-digest-chars"),
+      roleMode: $("#cge-role-mode"),
+      stripGenUi: $("#cge-strip-genui"),
+      collapseSandbox: $("#cge-collapse-sandbox"),
+      mergeAssistant: $("#cge-merge-assistant"),
+      skipNarration: $("#cge-skip-narration"),
+      protectLast: $("#cge-protect-last"),
       lastN: $("#cge-last"),
       codeMode: $("#cge-code-mode"),
       codeRecentWrap: $("#cge-code-recent-wrap"),
@@ -2159,6 +2770,7 @@
       els.lastN.placeholder = dict.placeholderAll;
       els.manualIds.placeholder = dict.manualPlaceholder;
       els.bulkSearch.placeholder = dict.searchPlaceholder;
+      els.customRedact.placeholder = dict.customRedactPlaceholder;
       els.previewBtn.textContent = els.previewWrap.classList.contains("visible")
         ? dict.btnClosePreview
         : dict.btnPreview;
@@ -2187,6 +2799,16 @@
         lang: currentLang,
         handoff: els.handoff.checked,
         redactEnabled: els.redact.checked,
+        customRedactTerms: els.customRedact.value,
+        digestEarlier: els.digestEarlier.checked,
+        recentFullTurns: els.recentFull.value,
+        digestMaxChars: els.digestChars.value,
+        roleMode: els.roleMode.value,
+        stripGenUi: els.stripGenUi.checked,
+        collapseSandbox: els.collapseSandbox.checked,
+        mergeAssistant: els.mergeAssistant.checked,
+        skipNarration: els.skipNarration.checked,
+        protectLastAssistant: els.protectLast.value,
         lastN: els.lastN.value,
         codeMode: els.codeMode.value,
         codeRecent: els.codeRecent.value,
@@ -2202,6 +2824,15 @@
       const preset = PRESETS[presetId];
       if (!preset) return;
       els.handoff.checked = preset.handoff;
+      els.roleMode.value = preset.roleMode;
+      els.stripGenUi.checked = preset.stripGenUi;
+      els.collapseSandbox.checked = preset.collapseSandbox;
+      els.mergeAssistant.checked = preset.mergeAssistant;
+      els.skipNarration.checked = preset.skipNarration;
+      els.digestEarlier.checked = preset.digestEarlier;
+      els.recentFull.value = String(preset.recentFullTurns || 8);
+      els.digestChars.value = String(preset.digestMaxChars || 220);
+      els.protectLast.value = String(preset.protectLastAssistant ?? 2);
       els.lastN.value = preset.lastN;
       els.codeMode.value = preset.codeMode;
       els.codeRecent.value = String(preset.codeRecent);
@@ -2224,6 +2855,8 @@
       els.codeRecentWrap.classList.toggle("visible", cm === "recent");
       els.codeLinesWrap.classList.toggle("visible", cm === "truncate");
       els.trimOptions.classList.toggle("visible", els.trimEnabled.checked);
+      els.twoZoneWrap.classList.toggle("visible", els.digestEarlier.checked);
+      els.digestCharsWrap.classList.toggle("visible", els.digestEarlier.checked);
       els.batchSizeWrap.classList.toggle("visible", els.bulkTarget.value === "zip");
     }
 
@@ -2687,6 +3320,9 @@
 
       const isEn = modal.getLang() === "en";
       const tags = [];
+      if (filtered.genUiRemovedChars) tags.push(isEn ? `GenUI -${formatNumber(filtered.genUiRemovedChars)} chars` : `GenUI -${formatNumber(filtered.genUiRemovedChars)} kar`);
+      if (filtered.skippedNarration) tags.push(isEn ? `${filtered.skippedNarration} narration skipped` : `${filtered.skippedNarration} narasi dilewati`);
+      if (filtered.earlyDigestCount) tags.push(isEn ? `${filtered.earlyDigestCount} digest + ${filtered.recentFullCount} full` : `${filtered.earlyDigestCount} ringkas + ${filtered.recentFullCount} utuh`);
       if (filtered.removedCode) tags.push(isEn ? `${filtered.removedCode} code stripped` : `${filtered.removedCode} kode dihapus`);
       if (filtered.truncatedCode) tags.push(isEn ? `${filtered.truncatedCode} code truncated` : `${filtered.truncatedCode} kode dipangkas`);
       if (filtered.trimmedMsgs) tags.push(isEn ? `${filtered.trimmedMsgs} msgs trimmed` : `${filtered.trimmedMsgs} pesan dipotong`);
@@ -2714,6 +3350,16 @@
     [
       els.handoff,
       els.redact,
+      els.customRedact,
+      els.digestEarlier,
+      els.recentFull,
+      els.digestChars,
+      els.roleMode,
+      els.stripGenUi,
+      els.collapseSandbox,
+      els.mergeAssistant,
+      els.skipNarration,
+      els.protectLast,
       els.lastN,
       els.codeMode,
       els.codeRecent,
@@ -2813,7 +3459,7 @@
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "cge-fab";
-    btn.title = "Open / Close ChatGPT Session Handoff (v0.6.4)";
+    btn.title = "Open / Close ChatGPT Session Handoff (v0.7.0)";
     btn.textContent = "↓ Session Handoff";
 
     btn.addEventListener("click", async () => {

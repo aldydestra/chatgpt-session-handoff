@@ -28,7 +28,7 @@ export function createExporterModal() {
         <div class="header">
           <div class="title-wrap">
             <h2 id="cge-title">ChatGPT Session Handoff</h2>
-            <span class="badge">v0.6.4 · Shadow DOM</span>
+            <span class="badge">v0.7.0 · Shadow DOM</span>
           </div>
           <div class="header-actions">
             <div class="lang-toggle" role="group" aria-label="Language">
@@ -51,6 +51,7 @@ export function createExporterModal() {
           <div class="controls" id="cge-controls">
             <div class="stats" id="cge-stats"></div>
 
+            <!-- SIMPLE MODE (DEFAULT) -->
             <div class="presets" id="cge-presets">
               ${presetButtonsHtml}
             </div>
@@ -64,54 +65,116 @@ export function createExporterModal() {
                 <input type="checkbox" id="cge-redact" />
                 <span data-i18n="labelRedact"></span>
               </label>
-              <label class="row">
-                <span data-i18n="labelLastN"></span>
-                <input type="number" id="cge-last" min="1" placeholder="Semua" />
-              </label>
             </div>
 
-            <div class="card-section">
-              <div class="section-label" data-i18n="sectionCode"></div>
-              <select id="cge-code-mode">
-                <option value="keep" data-i18n="codeKeep"></option>
-                <option value="recent" data-i18n="codeRecent"></option>
-                <option value="truncate" data-i18n="codeTruncate"></option>
-                <option value="strip" data-i18n="codeStrip"></option>
-              </select>
-              <div class="sub-row" id="cge-code-recent-wrap">
-                <span data-i18n="labelCodeRecent"></span>
-                <input type="number" id="cge-code-recent" min="0" value="2" />
-              </div>
-              <div class="sub-row" id="cge-code-lines-wrap">
-                <span data-i18n="labelCodeLines"></span>
-                <input type="number" id="cge-code-lines" min="2" value="20" />
-              </div>
-            </div>
+            <!-- ADVANCED MODE (EXPANDABLE) -->
+            <details class="advanced-panel" id="cge-advanced-panel">
+              <summary class="advanced-summary" data-i18n="advancedSummary"></summary>
+              <div class="advanced-body">
+                <div class="card-section">
+                  <div class="section-label" data-i18n="sectionTwoZone"></div>
+                  <div class="general-opts" style="margin-bottom:0">
+                    <label class="check-label">
+                      <input type="checkbox" id="cge-digest-earlier" checked />
+                      <span data-i18n="labelDigestEarlier"></span>
+                    </label>
+                    <div class="sub-row visible" id="cge-twozone-wrap">
+                      <span data-i18n="labelRecentFullTurns"></span>
+                      <input type="number" id="cge-recent-full" min="1" value="8" />
+                    </div>
+                    <div class="sub-row visible" id="cge-digest-chars-wrap">
+                      <span data-i18n="labelDigestMaxChars"></span>
+                      <input type="number" id="cge-digest-chars" min="60" max="600" step="20" value="220" />
+                    </div>
+                  </div>
+                </div>
 
-            <div class="card-section">
-              <label class="check-label section-title">
-                <input type="checkbox" id="cge-trim-enabled" />
-                <span data-i18n="sectionTrim"></span>
-              </label>
-              <div class="trim-options" id="cge-trim-options">
-                <label class="row">
-                  <span data-i18n="labelTrimChars"></span>
-                  <input type="number" id="cge-trim-chars" min="100" step="100" value="1500" />
-                </label>
-                <label class="row">
-                  <span data-i18n="labelTrimMode"></span>
-                  <select id="cge-trim-mode" style="width:auto;min-width:210px">
-                    <option value="head_tail" data-i18n="trimHeadTail"></option>
-                    <option value="head" data-i18n="trimHead"></option>
-                    <option value="drop" data-i18n="trimDrop"></option>
+                <div class="card-section">
+                  <div class="section-label" data-i18n="sectionOptimize"></div>
+                  <div class="general-opts" style="margin-bottom:0">
+                    <label class="row">
+                      <span data-i18n="labelRoleMode"></span>
+                      <select id="cge-role-mode" style="width:auto;min-width:215px">
+                        <option value="both" data-i18n="roleBoth"></option>
+                        <option value="assistant_only" data-i18n="roleAssistantOnly"></option>
+                      </select>
+                    </label>
+                    <label class="check-label">
+                      <input type="checkbox" id="cge-strip-genui" checked />
+                      <span data-i18n="labelStripGenUi"></span>
+                    </label>
+                    <label class="check-label">
+                      <input type="checkbox" id="cge-collapse-sandbox" />
+                      <span data-i18n="labelCollapseSandbox"></span>
+                    </label>
+                    <label class="check-label">
+                      <input type="checkbox" id="cge-merge-assistant" checked />
+                      <span data-i18n="labelMergeAssistant"></span>
+                    </label>
+                    <label class="check-label">
+                      <input type="checkbox" id="cge-skip-narration" checked />
+                      <span data-i18n="labelSkipNarration"></span>
+                    </label>
+                    <label class="row">
+                      <span data-i18n="labelProtectLast"></span>
+                      <input type="number" id="cge-protect-last" min="0" value="2" />
+                    </label>
+                    <label class="row">
+                      <span data-i18n="labelLastN"></span>
+                      <input type="number" id="cge-last" min="1" placeholder="Semua" />
+                    </label>
+                  </div>
+                </div>
+
+                <div class="card-section">
+                  <div class="section-label" data-i18n="sectionCode"></div>
+                  <select id="cge-code-mode">
+                    <option value="keep" data-i18n="codeKeep"></option>
+                    <option value="recent" data-i18n="codeRecent"></option>
+                    <option value="truncate" data-i18n="codeTruncate"></option>
+                    <option value="strip" data-i18n="codeStrip"></option>
                   </select>
-                </label>
-                <label class="check-label">
-                  <input type="checkbox" id="cge-trim-assistant-only" checked />
-                  <span data-i18n="labelTrimAssistantOnly"></span>
-                </label>
+                  <div class="sub-row" id="cge-code-recent-wrap">
+                    <span data-i18n="labelCodeRecent"></span>
+                    <input type="number" id="cge-code-recent" min="0" value="2" />
+                  </div>
+                  <div class="sub-row" id="cge-code-lines-wrap">
+                    <span data-i18n="labelCodeLines"></span>
+                    <input type="number" id="cge-code-lines" min="2" value="20" />
+                  </div>
+                </div>
+
+                <div class="card-section">
+                  <label class="check-label section-title">
+                    <input type="checkbox" id="cge-trim-enabled" />
+                    <span data-i18n="sectionTrim"></span>
+                  </label>
+                  <div class="trim-options" id="cge-trim-options">
+                    <label class="row">
+                      <span data-i18n="labelTrimChars"></span>
+                      <input type="number" id="cge-trim-chars" min="100" step="100" value="2500" />
+                    </label>
+                    <label class="row">
+                      <span data-i18n="labelTrimMode"></span>
+                      <select id="cge-trim-mode" style="width:auto;min-width:210px">
+                        <option value="head_tail" data-i18n="trimHeadTail"></option>
+                        <option value="head" data-i18n="trimHead"></option>
+                        <option value="drop" data-i18n="trimDrop"></option>
+                      </select>
+                    </label>
+                    <label class="check-label">
+                      <input type="checkbox" id="cge-trim-assistant-only" checked />
+                      <span data-i18n="labelTrimAssistantOnly"></span>
+                    </label>
+                  </div>
+                </div>
+
+                <div class="card-section">
+                  <div class="section-label" data-i18n="labelCustomRedact"></div>
+                  <textarea class="manual-ta" id="cge-custom-redact" style="height:48px;margin-top:0"></textarea>
+                </div>
               </div>
-            </div>
+            </details>
 
             <div class="actions">
               <button type="button" class="btn btn-copy" id="cge-copy" data-i18n="btnCopy"></button>
@@ -230,6 +293,18 @@ export function createExporterModal() {
     presetBtns: Array.from(shadow.querySelectorAll(".preset-btn")),
     handoff: $("#cge-handoff"),
     redact: $("#cge-redact"),
+    customRedact: $("#cge-custom-redact"),
+    digestEarlier: $("#cge-digest-earlier"),
+    twoZoneWrap: $("#cge-twozone-wrap"),
+    digestCharsWrap: $("#cge-digest-chars-wrap"),
+    recentFull: $("#cge-recent-full"),
+    digestChars: $("#cge-digest-chars"),
+    roleMode: $("#cge-role-mode"),
+    stripGenUi: $("#cge-strip-genui"),
+    collapseSandbox: $("#cge-collapse-sandbox"),
+    mergeAssistant: $("#cge-merge-assistant"),
+    skipNarration: $("#cge-skip-narration"),
+    protectLast: $("#cge-protect-last"),
     lastN: $("#cge-last"),
     codeMode: $("#cge-code-mode"),
     codeRecentWrap: $("#cge-code-recent-wrap"),
@@ -293,6 +368,7 @@ export function createExporterModal() {
     els.lastN.placeholder = dict.placeholderAll;
     els.manualIds.placeholder = dict.manualPlaceholder;
     els.bulkSearch.placeholder = dict.searchPlaceholder;
+    els.customRedact.placeholder = dict.customRedactPlaceholder;
     els.previewBtn.textContent = els.previewWrap.classList.contains("visible")
       ? dict.btnClosePreview
       : dict.btnPreview;
@@ -321,6 +397,16 @@ export function createExporterModal() {
       lang: currentLang,
       handoff: els.handoff.checked,
       redactEnabled: els.redact.checked,
+      customRedactTerms: els.customRedact.value,
+      digestEarlier: els.digestEarlier.checked,
+      recentFullTurns: els.recentFull.value,
+      digestMaxChars: els.digestChars.value,
+      roleMode: els.roleMode.value,
+      stripGenUi: els.stripGenUi.checked,
+      collapseSandbox: els.collapseSandbox.checked,
+      mergeAssistant: els.mergeAssistant.checked,
+      skipNarration: els.skipNarration.checked,
+      protectLastAssistant: els.protectLast.value,
       lastN: els.lastN.value,
       codeMode: els.codeMode.value,
       codeRecent: els.codeRecent.value,
@@ -336,6 +422,15 @@ export function createExporterModal() {
     const preset = PRESETS[presetId];
     if (!preset) return;
     els.handoff.checked = preset.handoff;
+    els.roleMode.value = preset.roleMode;
+    els.stripGenUi.checked = preset.stripGenUi;
+    els.collapseSandbox.checked = preset.collapseSandbox;
+    els.mergeAssistant.checked = preset.mergeAssistant;
+    els.skipNarration.checked = preset.skipNarration;
+    els.digestEarlier.checked = preset.digestEarlier;
+    els.recentFull.value = String(preset.recentFullTurns || 8);
+    els.digestChars.value = String(preset.digestMaxChars || 220);
+    els.protectLast.value = String(preset.protectLastAssistant ?? 2);
     els.lastN.value = preset.lastN;
     els.codeMode.value = preset.codeMode;
     els.codeRecent.value = String(preset.codeRecent);
@@ -358,6 +453,8 @@ export function createExporterModal() {
     els.codeRecentWrap.classList.toggle("visible", cm === "recent");
     els.codeLinesWrap.classList.toggle("visible", cm === "truncate");
     els.trimOptions.classList.toggle("visible", els.trimEnabled.checked);
+    els.twoZoneWrap.classList.toggle("visible", els.digestEarlier.checked);
+    els.digestCharsWrap.classList.toggle("visible", els.digestEarlier.checked);
     els.batchSizeWrap.classList.toggle("visible", els.bulkTarget.value === "zip");
   }
 

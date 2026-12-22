@@ -627,4 +627,61 @@ button:disabled {
   background: #3b82f6;
   color: #ffffff;
 }
+
+/* Expandable Advanced Settings Panel */
+.advanced-panel {
+  border: 1px solid #334155;
+  border-radius: 10px;
+  background: rgba(15, 23, 42, 0.55);
+  margin-bottom: 12px;
+  overflow: hidden;
+}
+
+.advanced-summary {
+  list-style: none;
+  cursor: pointer;
+  padding: 10px 12px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #cbd5e1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  user-select: none;
+  transition: background 0.15s, color 0.15s;
+}
+
+.advanced-summary::-webkit-details-marker {
+  display: none;
+}
+
+.advanced-summary::after {
+  content: "▸";
+  color: #64748b;
+  font-size: 12px;
+  transition: transform 0.15s ease;
+}
+
+.advanced-panel[open] > .advanced-summary {
+  border-bottom: 1px solid #334155;
+  color: #f8fafc;
+}
+
+.advanced-panel[open] > .advanced-summary::after {
+  transform: rotate(90deg);
+  color: #60a5fa;
+}
+
+.advanced-summary:hover {
+  background: rgba(30, 41, 59, 0.7);
+  color: #f8fafc;
+}
+
+.advanced-body {
+  padding: 10px 12px 2px;
+}
+
+.preset-btn {
+  min-width: 96px;
+}
 `;

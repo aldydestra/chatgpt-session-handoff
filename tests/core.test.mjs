@@ -8,6 +8,13 @@ import { splitSegments, getUnclosedFence, applyCodeFilter } from "../src/core/co
 import { applyLongOutputFilter } from "../src/core/output-trim.js";
 import { buildMarkdown } from "../src/core/markdown.js";
 import {
+  stripGenUiMarkup,
+  isIntermediateNarration,
+  mergeConsecutiveTurns,
+  applyRoleFilter,
+  extractTurnDigest,
+} from "../src/core/context-optimizer.js";
+import {
   parseRetryAfterMs,
   computeBackoffMs,
   createRateLimitedFetcher,
@@ -137,7 +144,7 @@ test("buildMarkdown applies PRESETS.balanced and reports savings", () => {
 
   assert.ok(filtered.md.length < raw.md.length);
   assert.equal(filtered.removedCode, 0);
-  assert.equal(filtered.trimmedMsgs, 1);
+  assert.equal(filtered.recentFullCount, 6);
 });
 
 test("rate-limiter parses Retry-After and retries HTTP 429 adaptively", async () => {
@@ -287,4 +294,115 @@ test("i18n dictionaries have matching keys for id and en", () => {
   const idKeys = Object.keys(getDict("id")).sort();
   const enKeys = Object.keys(getDict("en")).sort();
   assert.deepEqual(idKeys, enKeys);
+});
+
+test("stripGenUiMarkup removes GenUI/JSX and SVG while preserving text and code", () => {
+  const sample = [
+    '<row><box><title>Status</title><text>Berhasil dibangun</text></box><spacer/></row>',
+    '{#each items as item}<badge>OK</badge>{/each}',
+    '<svg viewBox="0 0 10 10"><circle cx="5" cy="5" r="4"/></svg>',
+    '[Unduh laporan](sandbox:/mnt/data/report.pdf)',
+    '```html',
+    '<card><text>Jangan disentuh</text></card>',
+    '```',
+  ].join("\n");
+
+  const res = stripGenUiMarkup(sample, { collapseSandboxLinks: true });
+  assert.ok(res.removedChars > 50);
+  assert.ok(res.text.includes("Status"));
+  assert.ok(res.text.includes("Berhasil dibangun"));
+  assert.ok(res.text.includes("Unduh laporan [sandbox]"));
+  assert.ok(!res.text.includes("<row>"));
+  assert.ok(!res.text.includes("<svg"));
+  assert.ok(!res.text.includes("{#each"));
+  // Code block must stay intact
+  assert.ok(res.text.includes("<card><text>Jangan disentuh</text></card>"));
+});
+
+test("mergeConsecutiveTurns merges Assistant nodes and skips intermediate narration", () => {
+  const msgs = [
+    { role: "user", text: "Periksa file config" },
+    { role: "assistant", text: "Saya akan memeriksa file config sekarang." },
+    { role: "assistant", text: "Sedang membaca struktur direktori..." },
+    { role: "assistant", text: "Hasil: konfigurasi valid dan tidak ada error." },
+    { role: "user", text: "Lanjut deploy" },
+    { role: "assistant", text: "I'll run the checks now." },
+  ];
+
+  assert.equal(isIntermediateNarration("Saya akan memeriksa file config sekarang."), true);
+  assert.equal(isIntermediateNarration("Hasil: konfigurasi valid."), false);
+
+  const res = mergeConsecutiveTurns(msgs, { mergeAssistant: true, skipNarration: true });
+  assert.equal(res.turns.length, 4);
+  assert.equal(res.skippedNarration, 2);
+  assert.equal(res.turns[1].text, "Hasil: konfigurasi valid dan tidak ada error.");
+  // When all segments in a turn look like narration, keep the last one safely
+  assert.equal(res.turns[3].text, "I'll run the checks now.");
+});
+
+test("applyRoleFilter supports assistant_only", () => {
+  const msgs = [
+    { role: "user", text: "Q1" },
+    { role: "assistant", text: "A1" },
+    { role: "user", text: "Q2" },
+    { role: "assistant", text: "A2" },
+  ];
+  const filtered = applyRoleFilter(msgs, "assistant_only");
+  assert.equal(filtered.length, 2);
+  assert.deepEqual(filtered.map((m) => m.text), ["A1", "A2"]);
+});
+
+test("extractTurnDigest prioritizes conclusion lines and summarizes code", () => {
+  const text = [
+    "Kita sudah menguji beberapa pendekatan untuk optimasi export.",
+    "```js",
+    "const x = 1;",
+    "const y = 2;",
+    "```",
+    "**Kesimpulan:** Menggunakan Two-Zone Handoff menghemat token tanpa mengorbankan konteks terbaru.",
+  ].join("\n");
+  const digest = extractTurnDigest(text, 160);
+  assert.match(digest, /Kesimpulan/i);
+  assert.match(digest, /\[kode: js \(2L\)\]/);
+});
+
+test("redactor masks customTerms case-insensitively", () => {
+  const res = redactSensitiveText("Project ClaspDeck memakai domain internal.local", {
+    enabled: true,
+    customTerms: "claspdeck, internal.local",
+  });
+  assert.equal(res.counts.custom, 2);
+  assert.ok(!res.text.includes("ClaspDeck"));
+  assert.ok(!res.text.includes("internal.local"));
+  assert.match(res.text, /\[REDACTED_CUSTOM\]/);
+});
+
+test("Two-Zone Handoff digests earlier turns and protects recent full-depth replies across 5 presets", () => {
+  assert.deepEqual(
+    Object.keys(PRESETS),
+    ["full", "upper_balance", "balanced", "lower_balance", "ultra_compact"]
+  );
+
+  const longFinalReply = "Jawaban akhir sangat penting. " + "Detail arsitektur lengkap. ".repeat(80);
+  const msgs = [];
+  for (let i = 1; i <= 10; i++) {
+    msgs.push({ role: "user", text: `Pertanyaan ke-${i}` });
+    msgs.push({ role: "assistant", text: `<box><text>${"Penjelasan awal panjang. ".repeat(15)}Kesimpulan turn ${i}: selesai.</text></box>` });
+  }
+  msgs.push({ role: "user", text: "Instruksi final" });
+  msgs.push({ role: "assistant", text: longFinalReply });
+
+  const meta = { title: "Two Zone Test", dateStr: "2026-12-22 10:00 UTC" };
+  const fullOut = buildMarkdown(meta, msgs, PRESETS.full, true);
+  const ultraOut = buildMarkdown(meta, msgs, PRESETS.ultra_compact, true);
+
+  assert.equal(fullOut.earlyDigestCount, 0);
+  assert.ok(ultraOut.earlyDigestCount > 0);
+  assert.equal(ultraOut.recentFullCount, 4);
+  assert.ok(ultraOut.genUiRemovedChars > 0);
+  assert.match(ultraOut.md, /Ringkasan Konteks Awal/);
+  assert.match(ultraOut.md, /Konteks Terbaru/);
+  // Final long Assistant reply MUST be protected intact (not dropped/trimmed!)
+  assert.ok(ultraOut.md.includes(longFinalReply.trim()));
+  assert.ok(ultraOut.md.length < fullOut.md.length);
 });

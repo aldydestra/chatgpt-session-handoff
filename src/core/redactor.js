@@ -29,20 +29,42 @@ const REDACTION_RULES = [
   },
 ];
 
+function escapeRegExp(str) {
+  return String(str).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+export function parseCustomRedactTerms(raw) {
+  if (!raw) return [];
+  const items = Array.isArray(raw) ? raw : String(raw).split(/[\n,]+/);
+  const seen = new Set();
+  const out = [];
+  for (const item of items) {
+    const clean = String(item || "").trim();
+    if (clean.length < 2) continue;
+    const key = clean.toLowerCase();
+    if (!seen.has(key)) {
+      seen.add(key);
+      out.push(clean);
+    }
+  }
+  return out.sort((a, b) => b.length - a.length);
+}
+
 export function redactSensitiveText(text, options = {}) {
   const src = String(text || "");
   if (!options.enabled) {
     return {
       text: src,
       count: 0,
-      counts: { apiKeys: 0, tokens: 0, envSecrets: 0, emails: 0 },
+      counts: { apiKeys: 0, tokens: 0, envSecrets: 0, emails: 0, custom: 0 },
     };
   }
 
   const redactEmails = options.redactEmails !== false;
   const redactSecrets = options.redactSecrets !== false;
+  const customTerms = parseCustomRedactTerms(options.customTerms);
 
-  const counts = { apiKeys: 0, tokens: 0, envSecrets: 0, emails: 0 };
+  const counts = { apiKeys: 0, tokens: 0, envSecrets: 0, emails: 0, custom: 0 };
   let out = src;
 
   for (const rule of REDACTION_RULES) {
@@ -56,6 +78,14 @@ export function redactSensitiveText(text, options = {}) {
     });
   }
 
-  const count = counts.apiKeys + counts.tokens + counts.envSecrets + counts.emails;
+  for (const term of customTerms) {
+    const re = new RegExp(escapeRegExp(term), "gi");
+    out = out.replace(re, () => {
+      counts.custom++;
+      return "[REDACTED_CUSTOM]";
+    });
+  }
+
+  const count = counts.apiKeys + counts.tokens + counts.envSecrets + counts.emails + counts.custom;
   return { text: out, count, counts };
 }

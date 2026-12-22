@@ -451,6 +451,9 @@ export async function runExporter() {
 
     const isEn = modal.getLang() === "en";
     const tags = [];
+    if (filtered.genUiRemovedChars) tags.push(isEn ? `GenUI -${formatNumber(filtered.genUiRemovedChars)} chars` : `GenUI -${formatNumber(filtered.genUiRemovedChars)} kar`);
+    if (filtered.skippedNarration) tags.push(isEn ? `${filtered.skippedNarration} narration skipped` : `${filtered.skippedNarration} narasi dilewati`);
+    if (filtered.earlyDigestCount) tags.push(isEn ? `${filtered.earlyDigestCount} digest + ${filtered.recentFullCount} full` : `${filtered.earlyDigestCount} ringkas + ${filtered.recentFullCount} utuh`);
     if (filtered.removedCode) tags.push(isEn ? `${filtered.removedCode} code stripped` : `${filtered.removedCode} kode dihapus`);
     if (filtered.truncatedCode) tags.push(isEn ? `${filtered.truncatedCode} code truncated` : `${filtered.truncatedCode} kode dipangkas`);
     if (filtered.trimmedMsgs) tags.push(isEn ? `${filtered.trimmedMsgs} msgs trimmed` : `${filtered.trimmedMsgs} pesan dipotong`);
@@ -478,6 +481,16 @@ export async function runExporter() {
   [
     els.handoff,
     els.redact,
+    els.customRedact,
+    els.digestEarlier,
+    els.recentFull,
+    els.digestChars,
+    els.roleMode,
+    els.stripGenUi,
+    els.collapseSandbox,
+    els.mergeAssistant,
+    els.skipNarration,
+    els.protectLast,
     els.lastN,
     els.codeMode,
     els.codeRecent,
