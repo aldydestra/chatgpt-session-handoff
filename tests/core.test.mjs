@@ -406,3 +406,74 @@ test("Two-Zone Handoff digests earlier turns and protects recent full-depth repl
   assert.ok(ultraOut.md.includes(longFinalReply.trim()));
   assert.ok(ultraOut.md.length < fullOut.md.length);
 });
+
+test("stripGenUiMarkup handles nested braces, arrow functions, and ternary > without leaks", () => {
+  const src = [
+    '{#each [{name:"Idle",v:185.66,max:220},{name:"Gap",v:37.67,max:30}] as m}',
+    '<row align="center">',
+    '  <badge color={m.v>m.max?"danger":"success"}>{m.v} / {m.max}</badge>',
+    '  <bar color={m.v>m.max?"#dc5656":"#26966c"} radius="sm"/>',
+    '  <button onClick={()=>GenUI.copy("05bf6dc8")}>Salin SHA-256</button>',
+    '  <text>{m.v>m.max?"REVIEW":"PASS"}</text>',
+    '</row>',
+    '{/each}',
+    'Hasil akhir tetap utuh dan terbaca.',
+    '```js',
+    'const keep = () => GenUI.copy("code-block-must-stay");',
+    '```',
+  ].join("\n");
+
+  const res = stripGenUiMarkup(src, { collapseSandboxLinks: true });
+  assert.ok(!res.text.includes("GenUI.copy(\"05bf6dc8\")"));
+  assert.ok(!res.text.includes("radius=\"sm\""));
+  assert.ok(!res.text.includes("m.max?"));
+  assert.ok(!res.text.includes("{#each"));
+  assert.ok(!res.text.includes("] as m}"));
+  assert.ok(res.text.includes("Hasil akhir tetap utuh dan terbaca."));
+  assert.ok(res.text.includes("GenUI.copy(\"code-block-must-stay\")"));
+});
+
+test("extractTurnDigest skips narration, table headers, and sandbox download labels", () => {
+  const text = [
+    "Saya akan melanjutkan pengecekan sekarang.",
+    "| Pemeriksaan | Hasil |",
+    "| --- | --- |",
+    "Download Precheck Evidence [sandbox]",
+    "**Keputusan:** Gate diagnostic binary identity resmi ditutup sebagai PASS (431/431 tes).",
+  ].join("\n");
+  const digest = extractTurnDigest(text, 200);
+  assert.ok(!digest.includes("Saya akan"));
+  assert.ok(!digest.includes("| Pemeriksaan |"));
+  assert.ok(!digest.includes("Download Precheck Evidence"));
+  assert.match(digest, /Keputusan.*PASS/i);
+});
+
+test("Two-Zone presets keep recentFullTurns un-trimmed and collapse sandbox links", () => {
+  assert.equal(PRESETS.upper_balance.collapseSandbox, true);
+  assert.equal(PRESETS.balanced.collapseSandbox, true);
+  assert.equal(PRESETS.balanced.protectLastAssistant, PRESETS.balanced.recentFullTurns);
+  assert.equal(PRESETS.lower_balance.protectLastAssistant, PRESETS.lower_balance.recentFullTurns);
+  assert.equal(PRESETS.ultra_compact.protectLastAssistant, PRESETS.ultra_compact.recentFullTurns);
+
+  const msgs = [];
+  for (let i = 1; i <= 8; i++) {
+    msgs.push({ role: "user", text: `Prompt ${i}` });
+    msgs.push({ role: "assistant", text: `Jawaban ke-${i}. ` + "Isi teknis lengkap. ".repeat(110) });
+  }
+  const meta = { title: "Recent Protect Test", dateStr: "2026-12-22 10:00 UTC" };
+  const ultra = buildMarkdown(meta, msgs, PRESETS.ultra_compact, true);
+  assert.equal(ultra.trimmedMsgs, 0);
+  assert.match(ultra.md, /4 terbaru utuh/);
+  assert.match(ultra.md, /Konteks Terbaru \(4 turn — detail penuh\)/);
+
+  // When a user manually lowers protectLastAssistant, header labels must stay honest
+  const manualTrim = buildMarkdown(
+    meta,
+    msgs,
+    { ...PRESETS.ultra_compact, protectLastAssistant: 1 },
+    true
+  );
+  assert.ok(manualTrim.trimmedMsgs > 0);
+  assert.match(manualTrim.md, /dipotong/);
+  assert.ok(!manualTrim.md.includes("detail penuh"));
+});

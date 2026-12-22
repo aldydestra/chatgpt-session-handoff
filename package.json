@@ -1,6 +1,6 @@
 {
   "name": "chatgpt-session-handoff",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "description": "Token-saving ChatGPT session handoff & context exporter (Userscript & Console). Two-zone handoff (early digest + full recent context), GenUI/JSX stripper, 5-tier presets, Simple/Advanced Shadow DOM UI, selective bulk picker, adaptive HTTP 429 rate limiter, resume checkpoint, disk streaming & fixed batch ZIP, secret/custom redactor, and ID/EN toggle.",
   "type": "module",
   "private": true,

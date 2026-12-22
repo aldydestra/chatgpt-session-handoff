@@ -2,6 +2,14 @@
 
 All notable changes to **ChatGPT Session Handoff** are documented in this file.
 
+## v0.7.1 — Quote/Brace-Aware GenUI Stripper, High-Signal Digest & Protected Recent Zone
+- Rewrote `stripGenUiMarkup` in `src/core/context-optimizer.js` with a quote- and brace-aware scanner to eliminate JSX arrow-function (`onClick={()=>GenUI.copy(...)}`), ternary `>`, and nested `{#each [...] as m}` leaks without touching fenced code blocks.
+- Upgraded `extractTurnDigest` scoring to skip opening progress narration, Markdown table headers, and standalone `[sandbox]` download labels while prioritizing concrete decisions, statuses (`PASS`, `BLOCKED`, `PENDING`), and metrics.
+- Aligned `protectLastAssistant` with `recentFullTurns` in `Balance` (`8`), `Lower Balance` (`6`), and `Ultra-Compact` (`4`) so recent context stays un-trimmed by default.
+- Enabled `collapseSandbox` by default in `Upper Balance` and `Balance` (raw `sandbox:/` links stay intact only in `Full`).
+- Updated Two-Zone Markdown headings and filter notes in `src/core/markdown.js` to accurately report when recent turns are manually trimmed.
+- Added regression tests covering nested JSX/GenUI cleanup, digest scoring, preset protection alignment, and honest header labels.
+
 ## v0.6.4 — Header Branding, Full EN Localization & Screenshots
 - Updated modal header title to **ChatGPT Session Handoff** and version badge to `v0.6.4 · Shadow DOM`.
 - Fixed remaining hardcoded Indonesian strings in `src/index.js` so stats, bulk selection count, checkpoint summary, and empty/no-match states translate cleanly in `EN` mode (`src/core/i18n.js`).

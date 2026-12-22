@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ChatGPT Session Handoff
 // @namespace    https://github.com/aldydestra/chatgpt-session-handoff
-// @version      0.7.0
+// @version      0.7.1
 // @description  Token-saving ChatGPT session handoff & context exporter (two-zone digest + full recent context, GenUI/JSX cleanup, 5-tier presets, Simple/Advanced UI, selective bulk picker, adaptive 429 rate limiter, resume checkpoint, disk streaming, fixed batch ZIP, redactor, ID/EN UI). Based on @ocombe's gist.
 // @homepageURL  https://github.com/aldydestra/chatgpt-session-handoff
 // @supportURL   https://github.com/aldydestra/chatgpt-session-handoff/issues
@@ -14,7 +14,7 @@
 // @noframes
 // ==/UserScript==
 
-// ── ChatGPT Session Handoff v0.7.0 (Context Exporter + Selective Bulk) ──
+// ── ChatGPT Session Handoff v0.7.1 (Context Exporter + Selective Bulk) ──
 // Modular build: Two-Zone Handoff, GenUI/JSX Cleanup, 5-Tier Presets,
 //                Simple/Advanced Shadow DOM UI, ID/EN Toggle, Redactor,
 //                Selective Picker, Adaptive 429 Limiter, Resume Checkpoint,
@@ -59,7 +59,7 @@
       handoff: true,
       roleMode: "both",
       stripGenUi: true,
-      collapseSandbox: false,
+      collapseSandbox: true,
       mergeAssistant: true,
       skipNarration: false,
       digestEarlier: false,
@@ -82,13 +82,13 @@
       handoff: true,
       roleMode: "both",
       stripGenUi: true,
-      collapseSandbox: false,
+      collapseSandbox: true,
       mergeAssistant: true,
       skipNarration: true,
       digestEarlier: true,
       recentFullTurns: 8,
       digestMaxChars: 220,
-      protectLastAssistant: 2,
+      protectLastAssistant: 8,
       lastN: "",
       codeMode: "recent",
       codeRecent: 2,
@@ -111,7 +111,7 @@
       digestEarlier: true,
       recentFullTurns: 6,
       digestMaxChars: 170,
-      protectLastAssistant: 2,
+      protectLastAssistant: 6,
       lastN: "",
       codeMode: "recent",
       codeRecent: 1,
@@ -134,7 +134,7 @@
       digestEarlier: true,
       recentFullTurns: 4,
       digestMaxChars: 140,
-      protectLastAssistant: 2,
+      protectLastAssistant: 4,
       lastN: "",
       codeMode: "recent",
       codeRecent: 1,
@@ -624,20 +624,86 @@
   }
 
   // ── src/core/context-optimizer.js ──
-  const GENUI_SELF_CLOSING_RE =
-    /<(?:spacer|divider|icon|AsyncImage|Chart|Image|Avatar|Spinner|Skeleton|Progress|Divider|Spacer|Icon)\b[^>]*\/?>/gi;
+  const GENUI_TAG_NAMES = new Set([
+    // lowercase layout & UI tags
+    "row",
+    "col",
+    "column",
+    "box",
+    "card",
+    "grid",
+    "grid-item",
+    "stack",
+    "hstack",
+    "vstack",
+    "flex",
+    "panel",
+    "section",
+    "header",
+    "footer",
+    "text",
+    "title",
+    "subtitle",
+    "caption",
+    "label",
+    "badge",
+    "bar",
+    "pill",
+    "chip",
+    "tag",
+    "button",
+    "checkbox",
+    "radio",
+    "switch",
+    "input",
+    "select",
+    "option",
+    "spacer",
+    "divider",
+    "icon",
+    "avatar",
+    "spinner",
+    "skeleton",
+    "progress",
+    "tooltip",
+    "popover",
+    "modal",
+    "dialog",
+    "drawer",
+    "tabs",
+    "tab",
+    "accordion",
+    "collapse",
+    "table",
+    "thead",
+    "tbody",
+    "tfoot",
+    "tr",
+    "td",
+    "th",
+    // PascalCase GenUI component tags
+    "asyncimage",
+    "chart",
+    "image",
+    "link",
+    "cite",
+    "citation",
+    "metric",
+    "kpi",
+    "barchart",
+    "linechart",
+    "piechart",
+    "sparkline",
+    "progressbar",
+    "callout",
+    "alert",
+    "status",
+  ]);
 
-  const GENUI_PAIR_TAG_RE =
-    /<\/?(?:row|col|column|box|card|grid|grid-item|stack|hstack|vstack|flex|panel|section|header|footer|text|title|subtitle|caption|label|badge|pill|chip|tag|button|checkbox|radio|switch|input|select|option|Link|Cite|Citation|Chart|AsyncImage|Tooltip|Popover|Modal|Dialog|Drawer|Tabs|Tab|Accordion|Collapse|Table|table|thead|tbody|tfoot|tr|td|th)\b[^>]*>/gi;
-
-  const GENUI_CTRL_LINE_RE =
-    /^\s*\{(?:#(?:each|if|await|key)|:(?:else|then|catch)|\/(?:each|if|await|key)|@body|@html|@const|@debug)[^}]*\}\s*$/gm;
-
-  const GENUI_INLINE_CTRL_RE =
-    /\{(?:#(?:each|if)|:(?:else)|\/(?:each|if)|@body)[^}]*\}/g;
+  const GENUI_CTRL_PREFIX_RE =
+    /^\{(?:#(?:each|if|await|key)\b|:(?:else|then|catch)\b|\/(?:each|if|await|key)\b|@(?:body|html|const|debug)\b)/;
 
   const INLINE_SVG_RE = /<svg\b[^>]*>[\s\S]*?<\/svg>/gi;
-
   const SANDBOX_LINK_RE = /\[([^\]]+)\]\(sandbox:\/[^)]+\)/g;
 
   const NARRATION_START_RE =
@@ -646,17 +712,156 @@
   const CONCLUSION_LINE_RE =
     /^(?:#{1,6}\s*)?(?:\*\*)?(?:kesimpulan|ringkasan|inti|hasil|rekomendasi|keputusan|solusi|status|tl;?dr|conclusion|summary|key takeaway|takeaway|result|decision|recommendation|fix|final answer|bottom line|selesai|berhasil|done)\b/i;
 
+  const STATUS_SIGNAL_RE =
+    /\b(?:PASS|FAIL|FAILED|BLOCKED|PENDING|DONE|APPROVED|REJECTED|MERGED|RELEASE|IMPLEMENTED|NOT\s+CONFIRMED|NOT\s+VERIFIED|selesai|lulus|gagal|ditutup|diterima|ditolak|keputusan|kesimpulan|rekomendasi|berhasil|diperbaiki|aman)\b/i;
+
+  const METRIC_SIGNAL_RE =
+    /\b\d+\s*\/\s*\d+\b|\b\d+(?:[.,]\d+)?%|\b\d+\s+(?:tes|tests|file|files|entri|temuan|gagal|failed|skipped|passed|karakter|token|node|turn)\b/i;
+
+  const VERSION_SIGNAL_RE = /\b(?:RC\d+(?:\.\d+)?|v\d+\.\d+(?:\.\d+)?|SHA-256|FPR\d+(?:\.\d+)?|FRQ\d+(?:\.\d+)?)\b/i;
+
+  const TABLE_LINE_RE = /^\|.*\|$/;
+  const SANDBOX_ONLY_LINE_RE =
+    /^(?:[-*•]\s*)?(?:\[[^\]]*\]\(sandbox:\/[^)]+\)|(?:download|unduh)\s+[^.!?\n]{1,80}\s*\[sandbox\])\s*$/i;
+  const DOWNLOAD_SANDBOX_TRAIL_RE = /\s*(?:[—–-]\s*)?(?:download|unduh)\s+[^.!?\n]{1,80}\s*\[sandbox\]\s*$/gi;
+
+  function skipQuotedString(src, startIdx, quote) {
+    let i = startIdx + 1;
+    while (i < src.length) {
+      const ch = src[i];
+      if (ch === "\\") {
+        i += 2;
+        continue;
+      }
+      if (ch === quote) return i + 1;
+      i++;
+    }
+    return src.length;
+  }
+
+  function skipBalancedBraces(src, startIdx) {
+    if (src[startIdx] !== "{") return -1;
+    let depth = 1;
+    let i = startIdx + 1;
+    while (i < src.length && depth > 0) {
+      const ch = src[i];
+      if (ch === '"' || ch === "'" || ch === "`") {
+        i = skipQuotedString(src, i, ch);
+        continue;
+      }
+      if (ch === "{") depth++;
+      else if (ch === "}") depth--;
+      i++;
+    }
+    return depth === 0 ? i : -1;
+  }
+
+  function stripBalancedControlBlocks(src) {
+    let out = "";
+    let i = 0;
+    while (i < src.length) {
+      if (src[i] === "{" && GENUI_CTRL_PREFIX_RE.test(src.slice(i, i + 20))) {
+        const end = skipBalancedBraces(src, i);
+        if (end !== -1) {
+          i = end;
+          continue;
+        }
+      }
+      out += src[i];
+      i++;
+    }
+    return out;
+  }
+
+  function readTagNameAt(src, ltIdx) {
+    let i = ltIdx + 1;
+    if (src[i] === "/") i++;
+    const start = i;
+    while (i < src.length && /[A-Za-z0-9-]/.test(src[i])) i++;
+    if (i === start) return null;
+    const next = src[i];
+    if (next && !/[\s/>]/.test(next)) return null;
+    return { name: src.slice(start, i).toLowerCase(), afterName: i };
+  }
+
+  function findTagEnd(src, startIdx) {
+    let i = startIdx;
+    while (i < src.length) {
+      const ch = src[i];
+      if (ch === '"' || ch === "'" || ch === "`") {
+        i = skipQuotedString(src, i, ch);
+        continue;
+      }
+      if (ch === "{") {
+        const end = skipBalancedBraces(src, i);
+        if (end !== -1) {
+          i = end;
+          continue;
+        }
+      }
+      if (ch === ">") {
+        return i + 1;
+      }
+      i++;
+    }
+    return -1;
+  }
+
+  function stripGenUiTags(src) {
+    let out = "";
+    let i = 0;
+    while (i < src.length) {
+      if (src[i] === "<") {
+        const info = readTagNameAt(src, i);
+        if (info && GENUI_TAG_NAMES.has(info.name)) {
+          const end = findTagEnd(src, info.afterName);
+          if (end !== -1) {
+            i = end;
+            continue;
+          }
+        }
+      }
+      out += src[i];
+      i++;
+    }
+    return out;
+  }
+
+  function stripGenUiInlineExpressions(src) {
+    let out = "";
+    let i = 0;
+    while (i < src.length) {
+      if (src[i] === "{") {
+        const end = skipBalancedBraces(src, i);
+        if (end !== -1) {
+          const inner = src.slice(i + 1, end - 1);
+          const isGenUiExpr =
+            /\bGenUI\./.test(inner) ||
+            (/=>/.test(inner) && /["'`]/.test(inner)) ||
+            (/\?[ \t]*["'][^"']+["'][ \t]*:[ \t]*["'][^"']+["']/.test(inner));
+          if (isGenUiExpr) {
+            i = end;
+            continue;
+          }
+        }
+      }
+      out += src[i];
+      i++;
+    }
+    return out;
+  }
+
   function stripGenUiPlainText(text, collapseSandboxLinks = false) {
     let out = String(text || "");
     out = out.replace(INLINE_SVG_RE, "");
-    out = out.replace(GENUI_CTRL_LINE_RE, "");
-    out = out.replace(GENUI_INLINE_CTRL_RE, "");
-    out = out.replace(GENUI_SELF_CLOSING_RE, "");
-    out = out.replace(GENUI_PAIR_TAG_RE, "");
+    out = stripBalancedControlBlocks(out);
+    out = stripGenUiTags(out);
+    out = stripGenUiInlineExpressions(out);
     if (collapseSandboxLinks) {
       out = out.replace(SANDBOX_LINK_RE, "$1 [sandbox]");
     }
     out = out.replace(/[ \t]+\n/g, "\n");
+    out = out.replace(/^[ \t]+(?=\S)/gm, (lead) => (lead.length >= 2 ? "" : lead));
     out = out.replace(/\n{3,}/g, "\n\n");
     return out;
   }
@@ -754,10 +959,41 @@
 
   function cleanSingleLine(str) {
     return String(str || "")
+      .replace(SANDBOX_LINK_RE, "$1 [sandbox]")
+      .replace(DOWNLOAD_SANDBOX_TRAIL_RE, "")
       .replace(/\s+/g, " ")
       .replace(/^[-*•]\s+/, "")
       .replace(/^#{1,6}\s+/, "")
       .trim();
+  }
+
+  function isDigestNoiseLine(line) {
+    const t = String(line || "").trim();
+    if (!t) return true;
+    if (/^---+$/.test(t)) return true;
+    if (TABLE_LINE_RE.test(t)) return true;
+    if (SANDBOX_ONLY_LINE_RE.test(t)) return true;
+    if (/^\[sandbox\]$/i.test(t)) return true;
+    return false;
+  }
+
+  function scoreDigestLine(clean) {
+    if (!clean) return -100;
+    let score = 0;
+    if (NARRATION_START_RE.test(clean)) score -= 4;
+    if (clean.length < 24 && !STATUS_SIGNAL_RE.test(clean) && !METRIC_SIGNAL_RE.test(clean)) {
+      score -= 4;
+    }
+    if (/^(?:copy|salin)\s+(?:sha-256|checksum|hasil)/i.test(clean)) score -= 6;
+    if (/^\d+\.\s+[A-Za-z ]{1,32}:?\s*$/.test(clean)) score -= 5;
+    if (CONCLUSION_LINE_RE.test(clean)) {
+      score += clean.length >= 25 ? 5 : 1;
+    }
+    if (STATUS_SIGNAL_RE.test(clean)) score += 3;
+    if (METRIC_SIGNAL_RE.test(clean)) score += 2;
+    if (VERSION_SIGNAL_RE.test(clean)) score += 1;
+    if (clean.length >= 45 && clean.length <= 240) score += 2;
+    return score;
   }
 
   function clipAtBoundary(str, maxChars) {
@@ -793,38 +1029,55 @@
       .join("\n")
       .trim();
 
-    const lines = textOnly
+    const rawLines = textOnly
       .split("\n")
       .map((l) => l.trim())
-      .filter((l) => l && !/^---+$/.test(l));
+      .filter(Boolean);
 
-    if (!lines.length) {
-      return codeLangs.length ? `[Kode: ${codeLangs.slice(0, 3).join(", ")}]` : "";
+    const nonNoise = rawLines
+      .filter((l) => !isDigestNoiseLine(l))
+      .map((l) => cleanSingleLine(l))
+      .filter((l) => l && !SANDBOX_ONLY_LINE_RE.test(l));
+
+    if (!nonNoise.length) {
+      if (codeLangs.length) return `[Kode: ${codeLangs.slice(0, 3).join(", ")}]`;
+      const fallback = rawLines.map(cleanSingleLine).find(Boolean);
+      return fallback ? clipAtBoundary(fallback, budget) : "";
     }
 
-    // Prioritaskan baris kesimpulan/keputusan/hasil jika ada
-    const conclusionLines = lines.filter((l) => CONCLUSION_LINE_RE.test(l));
     let pick = "";
-
-    if (conclusionLines.length) {
-      const firstIdx = lines.indexOf(conclusionLines[0]);
-      const gathered = [cleanSingleLine(conclusionLines[0])];
-      if (firstIdx !== -1 && firstIdx + 1 < lines.length) {
-        const next = cleanSingleLine(lines[firstIdx + 1]);
-        if (next && next.length > 8) gathered.push(next);
-      }
-      pick = gathered.join(" — ");
-    } else if (lines.length === 1) {
-      pick = cleanSingleLine(lines[0]);
+    if (nonNoise.length === 1) {
+      pick = nonNoise[0];
     } else {
-      // Ambil inti kalimat awal (topik) + kalimat terakhir (hasil) jika panjang
-      const first = cleanSingleLine(lines[0]);
-      const last = cleanSingleLine(lines[lines.length - 1]);
-      if (first && last && first !== last && first.length + last.length > budget * 0.85) {
-        const half = Math.max(40, Math.floor(budget * 0.5));
-        pick = `${clipAtBoundary(first, half)} … ${clipAtBoundary(last, budget - half)}`;
+      let bestIdx = 0;
+      let bestScore = -Infinity;
+      for (let i = 0; i < nonNoise.length; i++) {
+        const s = scoreDigestLine(nonNoise[i]);
+        if (s > bestScore) {
+          bestScore = s;
+          bestIdx = i;
+        }
+      }
+
+      const bestLine = nonNoise[bestIdx];
+      if (bestLine.length < 48 && bestIdx + 1 < nonNoise.length) {
+        const next = nonNoise[bestIdx + 1];
+        if (next && !NARRATION_START_RE.test(next)) {
+          pick = `${bestLine} — ${next}`;
+        } else {
+          pick = bestLine;
+        }
+      } else if (bestScore <= 0 && nonNoise.length > 1) {
+        const firstSubstantive = nonNoise.find((l) => !NARRATION_START_RE.test(l)) || nonNoise[0];
+        const last = nonNoise[nonNoise.length - 1];
+        if (firstSubstantive !== last && firstSubstantive.length + last.length > budget * 0.85) {
+          const half = Math.max(40, Math.floor(budget * 0.5));
+          pick = `${clipAtBoundary(firstSubstantive, half)} … ${clipAtBoundary(last, budget - half)}`;
+        } else {
+          pick = firstSubstantive;
+        }
       } else {
-        pick = lines.map(cleanSingleLine).join(" ");
+        pick = bestLine;
       }
     }
 
@@ -1082,11 +1335,19 @@
       filterNotes.push(isEn ? "Assistant-only" : "Khusus Assistant");
     }
     if (earlyTurns.length > 0) {
-      filterNotes.push(
-        isEn
-          ? `${earlyTurns.length} earlier digested + ${recentTurns.length} full recent`
-          : `${earlyTurns.length} awal diringkas + ${recentTurns.length} terbaru utuh`
-      );
+      if (trimmedMsgs > 0) {
+        filterNotes.push(
+          isEn
+            ? `${earlyTurns.length} earlier digested + ${recentTurns.length} recent (${trimmedMsgs} trimmed)`
+            : `${earlyTurns.length} awal diringkas + ${recentTurns.length} terbaru (${trimmedMsgs} dipotong)`
+        );
+      } else {
+        filterNotes.push(
+          isEn
+            ? `${earlyTurns.length} earlier digested + ${recentTurns.length} full recent`
+            : `${earlyTurns.length} awal diringkas + ${recentTurns.length} terbaru utuh`
+        );
+      }
     }
     if (removedCode) {
       filterNotes.push(
@@ -1113,7 +1374,7 @@
       ? isEn
         ? [
             "Below is the previous conversation history being continued in a new session due to a context limit.",
-            "Use it as primary context. Earlier turns are condensed into key conclusions; the latest turns preserve full detail. Do not repeat the whole transcript—briefly confirm you understand, then continue with the next instruction.",
+            trimmedMsgs > 0 ? "Use it as primary context. Earlier turns are condensed into key conclusions; some long recent turns were trimmed to fit the manual limit. Do not repeat the whole transcript—briefly confirm you understand, then continue with the next instruction." : "Use it as primary context. Earlier turns are condensed into key conclusions; the latest turns preserve full detail. Do not repeat the whole transcript—briefly confirm you understand, then continue with the next instruction.",
             ...(filterNotes.length
               ? ["Note: markup, older turns, code blocks, or sensitive tokens were intentionally filtered/redacted."]
               : []),
@@ -1123,7 +1384,7 @@
           ].join("\n")
         : [
             "Berikut adalah riwayat percakapan sebelumnya yang dilanjutkan ke sesi baru karena batas limit tercapai.",
-            "Gunakan isi di bawah sebagai konteks utama. Konteks awal diringkas menjadi inti kesimpulan, sementara beberapa turn terbaru dijaga detail penuh. Jangan mengulang seluruh isi—konfirmasi singkat bahwa konteks sudah dipahami, lalu lanjutkan sesuai instruksi berikutnya.",
+            trimmedMsgs > 0 ? "Gunakan isi di bawah sebagai konteks utama. Konteks awal diringkas menjadi inti kesimpulan, sementara sebagian turn terbaru yang sangat panjang dipotong sesuai batas manual. Jangan mengulang seluruh isi—konfirmasi singkat bahwa konteks sudah dipahami, lalu lanjutkan sesuai instruksi berikutnya." : "Gunakan isi di bawah sebagai konteks utama. Konteks awal diringkas menjadi inti kesimpulan, sementara beberapa turn terbaru dijaga detail penuh. Jangan mengulang seluruh isi—konfirmasi singkat bahwa konteks sudah dipahami, lalu lanjutkan sesuai instruksi berikutnya.",
             ...(filterNotes.length
               ? ["Catatan: sebagian markup UI, konteks awal, blok kode, atau data sensitif telah diringkas/disensor sengaja demi efisiensi token & menjaga privasi."]
               : []),
@@ -1162,11 +1423,15 @@
       .join("\n\n---\n\n");
 
     if (digestLines.length > 0 && processedRecent.length > 0) {
-      bodyParts.push(
-        isEn
-          ? `## Recent Context (${processedRecent.length} turns — full depth)\n\n${recentMarkdown}`
-          : `## Konteks Terbaru (${processedRecent.length} turn — detail penuh)\n\n${recentMarkdown}`
-      );
+      const recentHeading =
+        trimmedMsgs > 0
+          ? isEn
+            ? `## Recent Context (${processedRecent.length} turns — ${trimmedMsgs} trimmed)`
+            : `## Konteks Terbaru (${processedRecent.length} turn — ${trimmedMsgs} dipotong)`
+          : isEn
+            ? `## Recent Context (${processedRecent.length} turns — full depth)`
+            : `## Konteks Terbaru (${processedRecent.length} turn — detail penuh)`;
+      bodyParts.push(`${recentHeading}\n\n${recentMarkdown}`);
     } else if (recentMarkdown) {
       bodyParts.push(recentMarkdown);
     }
@@ -2430,7 +2695,7 @@
           <div class="header">
             <div class="title-wrap">
               <h2 id="cge-title">ChatGPT Session Handoff</h2>
-              <span class="badge">v0.7.0 · Shadow DOM</span>
+              <span class="badge">v0.7.1 · Shadow DOM</span>
             </div>
             <div class="header-actions">
               <div class="lang-toggle" role="group" aria-label="Language">
@@ -3459,7 +3724,7 @@
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "cge-fab";
-    btn.title = "Open / Close ChatGPT Session Handoff (v0.7.0)";
+    btn.title = "Open / Close ChatGPT Session Handoff (v0.7.1)";
     btn.textContent = "↓ Session Handoff";
 
     btn.addEventListener("click", async () => {

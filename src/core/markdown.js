@@ -165,11 +165,19 @@ export function buildMarkdown(meta, allMessages, options = {}, applyFilters = tr
     filterNotes.push(isEn ? "Assistant-only" : "Khusus Assistant");
   }
   if (earlyTurns.length > 0) {
-    filterNotes.push(
-      isEn
-        ? `${earlyTurns.length} earlier digested + ${recentTurns.length} full recent`
-        : `${earlyTurns.length} awal diringkas + ${recentTurns.length} terbaru utuh`
-    );
+    if (trimmedMsgs > 0) {
+      filterNotes.push(
+        isEn
+          ? `${earlyTurns.length} earlier digested + ${recentTurns.length} recent (${trimmedMsgs} trimmed)`
+          : `${earlyTurns.length} awal diringkas + ${recentTurns.length} terbaru (${trimmedMsgs} dipotong)`
+      );
+    } else {
+      filterNotes.push(
+        isEn
+          ? `${earlyTurns.length} earlier digested + ${recentTurns.length} full recent`
+          : `${earlyTurns.length} awal diringkas + ${recentTurns.length} terbaru utuh`
+      );
+    }
   }
   if (removedCode) {
     filterNotes.push(
@@ -196,7 +204,7 @@ export function buildMarkdown(meta, allMessages, options = {}, applyFilters = tr
     ? isEn
       ? [
           "Below is the previous conversation history being continued in a new session due to a context limit.",
-          "Use it as primary context. Earlier turns are condensed into key conclusions; the latest turns preserve full detail. Do not repeat the whole transcript—briefly confirm you understand, then continue with the next instruction.",
+          trimmedMsgs > 0 ? "Use it as primary context. Earlier turns are condensed into key conclusions; some long recent turns were trimmed to fit the manual limit. Do not repeat the whole transcript—briefly confirm you understand, then continue with the next instruction." : "Use it as primary context. Earlier turns are condensed into key conclusions; the latest turns preserve full detail. Do not repeat the whole transcript—briefly confirm you understand, then continue with the next instruction.",
           ...(filterNotes.length
             ? ["Note: markup, older turns, code blocks, or sensitive tokens were intentionally filtered/redacted."]
             : []),
@@ -206,7 +214,7 @@ export function buildMarkdown(meta, allMessages, options = {}, applyFilters = tr
         ].join("\n")
       : [
           "Berikut adalah riwayat percakapan sebelumnya yang dilanjutkan ke sesi baru karena batas limit tercapai.",
-          "Gunakan isi di bawah sebagai konteks utama. Konteks awal diringkas menjadi inti kesimpulan, sementara beberapa turn terbaru dijaga detail penuh. Jangan mengulang seluruh isi—konfirmasi singkat bahwa konteks sudah dipahami, lalu lanjutkan sesuai instruksi berikutnya.",
+          trimmedMsgs > 0 ? "Gunakan isi di bawah sebagai konteks utama. Konteks awal diringkas menjadi inti kesimpulan, sementara sebagian turn terbaru yang sangat panjang dipotong sesuai batas manual. Jangan mengulang seluruh isi—konfirmasi singkat bahwa konteks sudah dipahami, lalu lanjutkan sesuai instruksi berikutnya." : "Gunakan isi di bawah sebagai konteks utama. Konteks awal diringkas menjadi inti kesimpulan, sementara beberapa turn terbaru dijaga detail penuh. Jangan mengulang seluruh isi—konfirmasi singkat bahwa konteks sudah dipahami, lalu lanjutkan sesuai instruksi berikutnya.",
           ...(filterNotes.length
             ? ["Catatan: sebagian markup UI, konteks awal, blok kode, atau data sensitif telah diringkas/disensor sengaja demi efisiensi token & menjaga privasi."]
             : []),
@@ -245,11 +253,15 @@ export function buildMarkdown(meta, allMessages, options = {}, applyFilters = tr
     .join("\n\n---\n\n");
 
   if (digestLines.length > 0 && processedRecent.length > 0) {
-    bodyParts.push(
-      isEn
-        ? `## Recent Context (${processedRecent.length} turns — full depth)\n\n${recentMarkdown}`
-        : `## Konteks Terbaru (${processedRecent.length} turn — detail penuh)\n\n${recentMarkdown}`
-    );
+    const recentHeading =
+      trimmedMsgs > 0
+        ? isEn
+          ? `## Recent Context (${processedRecent.length} turns — ${trimmedMsgs} trimmed)`
+          : `## Konteks Terbaru (${processedRecent.length} turn — ${trimmedMsgs} dipotong)`
+        : isEn
+          ? `## Recent Context (${processedRecent.length} turns — full depth)`
+          : `## Konteks Terbaru (${processedRecent.length} turn — detail penuh)`;
+    bodyParts.push(`${recentHeading}\n\n${recentMarkdown}`);
   } else if (recentMarkdown) {
     bodyParts.push(recentMarkdown);
   }
