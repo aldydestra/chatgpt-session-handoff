@@ -6,6 +6,7 @@ import {
   mergeConsecutiveTurns,
   applyRoleFilter,
   extractTurnDigest,
+  buildPinnedStatusCard,
 } from "./context-optimizer.js";
 import { estimateTokens, formatNumber } from "./utils.js";
 
@@ -26,6 +27,7 @@ export function buildMarkdown(meta, allMessages, options = {}, applyFilters = tr
   const skipNarration = applyFilters && Boolean(options?.skipNarration);
   const roleMode = applyFilters ? options?.roleMode || "both" : "both";
   const digestEarlier = applyFilters && Boolean(options?.digestEarlier);
+  const pinnedStatus = applyFilters && Boolean(options?.pinnedStatus);
   const recentFullTurns = parseNonNegInt(options?.recentFullTurns, 0);
   const digestMaxChars = Math.max(60, parseNonNegInt(options?.digestMaxChars, 200));
   const protectLastAssistant = parseNonNegInt(options?.protectLastAssistant, 0);
@@ -76,6 +78,22 @@ export function buildMarkdown(meta, allMessages, options = {}, applyFilters = tr
   let truncatedCode = 0;
   let trimmedMsgs = 0;
   let redactedCount = 0;
+
+  // Optional v0.8.0 Pinned Checkpoint Status Card
+  let pinnedCardMd = "";
+  let pinnedStatusCount = 0;
+  if (pinnedStatus && selected.length > 0) {
+    const card = buildPinnedStatusCard(selected, { lang: isEn ? "en" : "id" });
+    if (earlyTurns.length > 0 || card.statusCount > 0 || card.versionCount > 0) {
+      pinnedCardMd = card.markdown;
+      pinnedStatusCount = card.statusCount;
+    }
+    if (redactEnabled && pinnedCardMd) {
+      const rd = redactSensitiveText(pinnedCardMd, { enabled: true, customTerms });
+      pinnedCardMd = rd.text;
+      redactedCount += rd.count;
+    }
+  }
 
   // Process early digest zone
   const digestLines = earlyTurns
@@ -164,6 +182,9 @@ export function buildMarkdown(meta, allMessages, options = {}, applyFilters = tr
   if (roleMode === "assistant_only") {
     filterNotes.push(isEn ? "Assistant-only" : "Khusus Assistant");
   }
+  if (pinnedCardMd) {
+    filterNotes.push(isEn ? "Pinned status card" : "Status card disematkan");
+  }
   if (earlyTurns.length > 0) {
     if (trimmedMsgs > 0) {
       filterNotes.push(
@@ -204,7 +225,9 @@ export function buildMarkdown(meta, allMessages, options = {}, applyFilters = tr
     ? isEn
       ? [
           "Below is the previous conversation history being continued in a new session due to a context limit.",
-          trimmedMsgs > 0 ? "Use it as primary context. Earlier turns are condensed into key conclusions; some long recent turns were trimmed to fit the manual limit. Do not repeat the whole transcript—briefly confirm you understand, then continue with the next instruction." : "Use it as primary context. Earlier turns are condensed into key conclusions; the latest turns preserve full detail. Do not repeat the whole transcript—briefly confirm you understand, then continue with the next instruction.",
+          trimmedMsgs > 0
+            ? "Use it as primary context. Earlier turns are condensed into key conclusions; some long recent turns were trimmed to fit the manual limit. Do not repeat the whole transcript—briefly confirm you understand, then continue with the next instruction."
+            : "Use it as primary context. Earlier turns are condensed into key conclusions; the latest turns preserve full detail. Do not repeat the whole transcript—briefly confirm you understand, then continue with the next instruction.",
           ...(filterNotes.length
             ? ["Note: markup, older turns, code blocks, or sensitive tokens were intentionally filtered/redacted."]
             : []),
@@ -214,7 +237,9 @@ export function buildMarkdown(meta, allMessages, options = {}, applyFilters = tr
         ].join("\n")
       : [
           "Berikut adalah riwayat percakapan sebelumnya yang dilanjutkan ke sesi baru karena batas limit tercapai.",
-          trimmedMsgs > 0 ? "Gunakan isi di bawah sebagai konteks utama. Konteks awal diringkas menjadi inti kesimpulan, sementara sebagian turn terbaru yang sangat panjang dipotong sesuai batas manual. Jangan mengulang seluruh isi—konfirmasi singkat bahwa konteks sudah dipahami, lalu lanjutkan sesuai instruksi berikutnya." : "Gunakan isi di bawah sebagai konteks utama. Konteks awal diringkas menjadi inti kesimpulan, sementara beberapa turn terbaru dijaga detail penuh. Jangan mengulang seluruh isi—konfirmasi singkat bahwa konteks sudah dipahami, lalu lanjutkan sesuai instruksi berikutnya.",
+          trimmedMsgs > 0
+            ? "Gunakan isi di bawah sebagai konteks utama. Konteks awal diringkas menjadi inti kesimpulan, sementara sebagian turn terbaru yang sangat panjang dipotong sesuai batas manual. Jangan mengulang seluruh isi—konfirmasi singkat bahwa konteks sudah dipahami, lalu lanjutkan sesuai instruksi berikutnya."
+            : "Gunakan isi di bawah sebagai konteks utama. Konteks awal diringkas menjadi inti kesimpulan, sementara beberapa turn terbaru dijaga detail penuh. Jangan mengulang seluruh isi—konfirmasi singkat bahwa konteks sudah dipahami, lalu lanjutkan sesuai instruksi berikutnya.",
           ...(filterNotes.length
             ? ["Catatan: sebagian markup UI, konteks awal, blok kode, atau data sensitif telah diringkas/disensor sengaja demi efisiensi token & menjaga privasi."]
             : []),
@@ -240,6 +265,9 @@ export function buildMarkdown(meta, allMessages, options = {}, applyFilters = tr
   ].join("\n");
 
   const bodyParts = [];
+  if (pinnedCardMd) {
+    bodyParts.push(pinnedCardMd);
+  }
   if (digestLines.length > 0) {
     bodyParts.push(
       isEn
@@ -275,6 +303,8 @@ export function buildMarkdown(meta, allMessages, options = {}, applyFilters = tr
     mergedTurnCount,
     earlyDigestCount: earlyTurns.length,
     recentFullCount: recentTurns.length,
+    pinnedStatusActive: Boolean(pinnedCardMd),
+    pinnedStatusCount,
     genUiRemovedChars,
     skippedNarration: merged.skippedNarration,
     removedCode,

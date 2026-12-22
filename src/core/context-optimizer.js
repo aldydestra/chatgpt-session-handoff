@@ -79,6 +79,14 @@ const GENUI_TAG_NAMES = new Set([
 const GENUI_CTRL_PREFIX_RE =
   /^\{(?:#(?:each|if|await|key)\b|:(?:else|then|catch)\b|\/(?:each|if|await|key)\b|@(?:body|html|const|debug)\b)/;
 
+const GENUI_TEMPLATE_IDENT_RE =
+  /^[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*|\[\d+\]|\([^)]*\))+$/;
+const GENUI_TEMPLATE_CALL_RE =
+  /^\([^)]+\)(?:\.[A-Za-z_$][\w$]*|\([^)]*\))+$/;
+const GENUI_BARE_IDENT_RE = /^[A-Za-z_$][\w$]*$/;
+const GENUI_ORPHAN_SUFFIX_RE =
+  /^(?:[\s/×x•·:,—–-]+|%\s*(?:dari\s+budget|of\s+budget)?|\/\d+(?:\s*PASS)?|s|ms|detik|sec|min|px|kb|mb|gb)?$/i;
+
 const INLINE_SVG_RE = /<svg\b[^>]*>[\s\S]*?<\/svg>/gi;
 const SANDBOX_LINK_RE = /\[([^\]]+)\]\(sandbox:\/[^)]+\)/g;
 
@@ -91,10 +99,15 @@ const CONCLUSION_LINE_RE =
 const STATUS_SIGNAL_RE =
   /\b(?:PASS|FAIL|FAILED|BLOCKED|PENDING|DONE|APPROVED|REJECTED|MERGED|RELEASE|IMPLEMENTED|NOT\s+CONFIRMED|NOT\s+VERIFIED|selesai|lulus|gagal|ditutup|diterima|ditolak|keputusan|kesimpulan|rekomendasi|berhasil|diperbaiki|aman)\b/i;
 
+const STRONG_GATE_RE =
+  /\b(?:PASS|FAIL|FAILED|BLOCKED|PENDING|APPROVED|REJECTED|NOT\s+CONFIRMED|NOT\s+VERIFIED)\b/;
+
 const METRIC_SIGNAL_RE =
   /\b\d+\s*\/\s*\d+\b|\b\d+(?:[.,]\d+)?%|\b\d+\s+(?:tes|tests|file|files|entri|temuan|gagal|failed|skipped|passed|karakter|token|node|turn)\b/i;
 
 const VERSION_SIGNAL_RE = /\b(?:RC\d+(?:\.\d+)?|v\d+\.\d+(?:\.\d+)?|SHA-256|FPR\d+(?:\.\d+)?|FRQ\d+(?:\.\d+)?)\b/i;
+const VERSION_TOKEN_GLOBAL_RE = /\b(?:RC\d+(?:\.\d+)?|v\d+\.\d+(?:\.\d+)?)\b/g;
+const SHA256_TOKEN_RE = /\b[a-f0-9]{16,64}\b/gi;
 
 const TABLE_LINE_RE = /^\|.*\|$/;
 const SANDBOX_ONLY_LINE_RE =
@@ -203,28 +216,60 @@ function stripGenUiTags(src) {
   return out;
 }
 
+function isTemplateInterpolationInner(inner) {
+  const t = inner.trim();
+  if (!t || t.includes("\n")) return false;
+  if (/\bGenUI\./.test(t)) return true;
+  if (/=>/.test(t) && /["'`]/.test(t)) return true;
+  if (/\?[ \t]*["'][^"']+["'][ \t]*:[ \t]*["'][^"']+["']/.test(t)) return true;
+  if (GENUI_TEMPLATE_IDENT_RE.test(t)) return true;
+  if (GENUI_TEMPLATE_CALL_RE.test(t)) return true;
+  return false;
+}
+
 function stripGenUiInlineExpressions(src) {
-  let out = "";
-  let i = 0;
-  while (i < src.length) {
-    if (src[i] === "{") {
-      const end = skipBalancedBraces(src, i);
-      if (end !== -1) {
-        const inner = src.slice(i + 1, end - 1);
-        const isGenUiExpr =
-          /\bGenUI\./.test(inner) ||
-          (/=>/.test(inner) && /["'`]/.test(inner)) ||
-          (/\?[ \t]*["'][^"']+["'][ \t]*:[ \t]*["'][^"']+["']/.test(inner));
-        if (isGenUiExpr) {
-          i = end;
-          continue;
+  const lines = src.split("\n");
+  const outLines = [];
+
+  for (const line of lines) {
+    if (!line.includes("{") || !line.includes("}")) {
+      outLines.push(line);
+      continue;
+    }
+
+    // Fast check: bare single-identifier template line such as "{gate}", "{item}", "{check}"
+    const trimmed = line.trim();
+    const singleBareMatch = /^\{([A-Za-z_$][\w$]*)\}$/.exec(trimmed);
+    if (singleBareMatch && GENUI_BARE_IDENT_RE.test(singleBareMatch[1])) {
+      continue;
+    }
+
+    let rebuilt = "";
+    let i = 0;
+    let strippedAny = false;
+    while (i < line.length) {
+      if (line[i] === "{") {
+        const end = skipBalancedBraces(line, i);
+        if (end !== -1) {
+          const inner = line.slice(i + 1, end - 1);
+          if (isTemplateInterpolationInner(inner)) {
+            strippedAny = true;
+            i = end;
+            continue;
+          }
         }
       }
+      rebuilt += line[i];
+      i++;
     }
-    out += src[i];
-    i++;
+
+    if (strippedAny && GENUI_ORPHAN_SUFFIX_RE.test(rebuilt.trim())) {
+      continue;
+    }
+    outLines.push(rebuilt);
   }
-  return out;
+
+  return outLines.join("\n");
 }
 
 function stripGenUiPlainText(text, collapseSandboxLinks = false) {
@@ -467,4 +512,102 @@ export function extractTurnDigest(text, maxChars = 200) {
     result += ` [kode: ${codeLangs.slice(0, 2).join(", ")}${codeLangs.length > 2 ? ", +" + (codeLangs.length - 2) : ""}]`;
   }
   return result;
+}
+
+export function buildPinnedStatusCard(turns, options = {}) {
+  const src = Array.isArray(turns) ? turns : [];
+  if (!src.length) return { markdown: "", statusCount: 0, versionCount: 0 };
+
+  const isEn = options.lang === "en";
+  const maxGates = Math.max(1, parseInt(options.maxGates, 10) || 4);
+  const maxVersions = Math.max(1, parseInt(options.maxVersions, 10) || 5);
+
+  const assistantTurns = src.filter((t) => t && t.role === "assistant" && String(t.text || "").trim());
+  const scanPool = assistantTurns.length ? assistantTurns : src;
+
+  const gateLines = [];
+  const seenGates = new Set();
+  const versions = [];
+  const seenVersions = new Set();
+  let latestSha = "";
+
+  // Walk newest -> oldest so the latest state wins.
+  for (let i = scanPool.length - 1; i >= 0; i--) {
+    const raw = String(scanPool[i].text || "");
+    const segments = splitSegments(raw);
+    const plain = segments
+      .filter((s) => s.type !== "code")
+      .map((s) => s.content)
+      .join("\n");
+
+    const vMatches = plain.match(VERSION_TOKEN_GLOBAL_RE) || [];
+    for (const v of vMatches) {
+      if (!seenVersions.has(v) && versions.length < maxVersions) {
+        seenVersions.add(v);
+        versions.push(v);
+      }
+    }
+
+    if (!latestSha && /SHA-256/i.test(plain)) {
+      const shaMatches = plain.match(SHA256_TOKEN_RE) || [];
+      if (shaMatches.length) {
+        latestSha = shaMatches[0].slice(0, 16) + "…";
+      }
+    }
+
+    if (gateLines.length < maxGates) {
+      const lines = plain.split("\n");
+      for (let j = lines.length - 1; j >= 0; j--) {
+        const ln = lines[j].trim();
+        if (!ln || isDigestNoiseLine(ln)) continue;
+        if (!STRONG_GATE_RE.test(ln)) continue;
+        const clean = cleanSingleLine(ln);
+        if (clean.length < 12) continue;
+        const key = clean.toLowerCase().slice(0, 80);
+        if (seenGates.has(key)) continue;
+        seenGates.add(key);
+        gateLines.push(clipAtBoundary(clean, 150));
+        if (gateLines.length >= maxGates) break;
+      }
+    }
+
+    if (gateLines.length >= maxGates && versions.length >= maxVersions && latestSha) {
+      break;
+    }
+  }
+
+  const lastAssistant = assistantTurns[assistantTurns.length - 1];
+  const latestCheckpoint = lastAssistant ? extractTurnDigest(lastAssistant.text, 180) : "";
+
+  if (!gateLines.length && !versions.length && !latestCheckpoint) {
+    return { markdown: "", statusCount: 0, versionCount: 0 };
+  }
+
+  const rows = [];
+  if (versions.length || latestSha) {
+    const label = isEn ? "Versions / Hashes" : "Versi / Hash";
+    const items = [...versions];
+    if (latestSha) items.push(`SHA-256: \`${latestSha}\``);
+    rows.push(`- **${label}:** ${items.join(" · ")}`);
+  }
+  if (latestCheckpoint) {
+    rows.push(
+      isEn
+        ? `- **Latest checkpoint:** ${latestCheckpoint}`
+        : `- **Checkpoint terakhir:** ${latestCheckpoint}`
+    );
+  }
+  if (gateLines.length) {
+    rows.push(
+      isEn ? "- **Recent status / gates:**" : "- **Status / gate terbaru:**"
+    );
+    gateLines.forEach((g) => rows.push(`  - ${g}`));
+  }
+
+  const heading = isEn ? "## Pinned Checkpoint Status" : "## Status Checkpoint Utama";
+  return {
+    markdown: `${heading}\n\n${rows.join("\n")}`,
+    statusCount: gateLines.length,
+    versionCount: versions.length,
+  };
 }

@@ -13,6 +13,7 @@ import {
   mergeConsecutiveTurns,
   applyRoleFilter,
   extractTurnDigest,
+  buildPinnedStatusCard,
 } from "../src/core/context-optimizer.js";
 import {
   parseRetryAfterMs,
@@ -398,7 +399,7 @@ test("Two-Zone Handoff digests earlier turns and protects recent full-depth repl
 
   assert.equal(fullOut.earlyDigestCount, 0);
   assert.ok(ultraOut.earlyDigestCount > 0);
-  assert.equal(ultraOut.recentFullCount, 4);
+  assert.equal(ultraOut.recentFullCount, 2);
   assert.ok(ultraOut.genUiRemovedChars > 0);
   assert.match(ultraOut.md, /Ringkasan Konteks Awal/);
   assert.match(ultraOut.md, /Konteks Terbaru/);
@@ -463,8 +464,9 @@ test("Two-Zone presets keep recentFullTurns un-trimmed and collapse sandbox link
   const meta = { title: "Recent Protect Test", dateStr: "2026-12-22 10:00 UTC" };
   const ultra = buildMarkdown(meta, msgs, PRESETS.ultra_compact, true);
   assert.equal(ultra.trimmedMsgs, 0);
-  assert.match(ultra.md, /4 terbaru utuh/);
-  assert.match(ultra.md, /Konteks Terbaru \(4 turn — detail penuh\)/);
+  assert.equal(PRESETS.ultra_compact.recentFullTurns, 2);
+  assert.match(ultra.md, /2 terbaru utuh/);
+  assert.match(ultra.md, /Konteks Terbaru \(2 turn — detail penuh\)/);
 
   // When a user manually lowers protectLastAssistant, header labels must stay honest
   const manualTrim = buildMarkdown(
@@ -476,4 +478,52 @@ test("Two-Zone presets keep recentFullTurns un-trimmed and collapse sandbox link
   assert.ok(manualTrim.trimmedMsgs > 0);
   assert.match(manualTrim.md, /dipotong/);
   assert.ok(!manualTrim.md.includes("detail penuh"));
+});
+
+test("stripGenUiMarkup removes bare Svelte/GenUI template interpolation placeholders (v0.7.2)", () => {
+  const src = [
+    "{m.name}",
+    "{m.v}{m.unit} / {m.max}{m.unit}",
+    "{(m.v/m.max*100).toFixed(1)}% dari budget",
+    "{gate}",
+    "{Object.values(checked).filter(Boolean).length}/16 PASS",
+    "{s[0]}",
+    "{a.hash}",
+    "Status akhir: semua gate utama lulus.",
+    "```js",
+    "const label = `${m.name}: {gate}`;",
+    "```",
+  ].join("\n");
+
+  const res = stripGenUiMarkup(src);
+  const outsideCode = res.text.split("```")[0];
+  assert.ok(!outsideCode.includes("{m.name}"));
+  assert.ok(!outsideCode.includes("{m.v}"));
+  assert.ok(!outsideCode.includes("dari budget"));
+  assert.ok(!outsideCode.includes("{gate}"));
+  assert.ok(!outsideCode.includes("Object.values"));
+  assert.ok(!outsideCode.includes("{s[0]}"));
+  assert.ok(!outsideCode.includes("{a.hash}"));
+  assert.ok(outsideCode.includes("Status akhir: semua gate utama lulus."));
+  assert.ok(res.text.includes("`${m.name}: {gate}`"));
+});
+
+test("buildPinnedStatusCard extracts latest versions, SHA-256, gates, and checkpoint (v0.8.0)", () => {
+  const turns = [
+    { role: "user", text: "Cek build RC1." },
+    { role: "assistant", text: "Build RC1 selesai. Gate smoke test: BLOCKED karena dependency belum siap." },
+    { role: "assistant", text: "Patch v0.8.0 selesai (SHA-256: a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6). Gate unit test: PASS (25/25)." },
+  ];
+  const card = buildPinnedStatusCard(turns, { lang: "id" });
+  assert.match(card.markdown, /## Status Checkpoint Utama/);
+  assert.match(card.markdown, /v0\.8\.0/);
+  assert.match(card.markdown, /RC1/);
+  assert.match(card.markdown, /a1b2c3d4e5f6a7b8/);
+  assert.match(card.markdown, /PASS/);
+
+  const meta = { title: "Pinned Status Test", dateStr: "2026-12-22 12:00 UTC" };
+  const out = buildMarkdown(meta, turns, { ...PRESETS.balanced, pinnedStatus: true }, true);
+  assert.equal(out.pinnedStatusActive, true);
+  assert.match(out.md, /Status Checkpoint Utama/);
+  assert.match(out.md, /Status card disematkan/);
 });

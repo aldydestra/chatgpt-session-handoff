@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ChatGPT Session Handoff
 // @namespace    https://github.com/aldydestra/chatgpt-session-handoff
-// @version      0.7.1
+// @version      0.8.0
 // @description  Token-saving ChatGPT session handoff & context exporter (two-zone digest + full recent context, GenUI/JSX cleanup, 5-tier presets, Simple/Advanced UI, selective bulk picker, adaptive 429 rate limiter, resume checkpoint, disk streaming, fixed batch ZIP, redactor, ID/EN UI). Based on @ocombe's gist.
 // @homepageURL  https://github.com/aldydestra/chatgpt-session-handoff
 // @supportURL   https://github.com/aldydestra/chatgpt-session-handoff/issues
@@ -14,7 +14,7 @@
 // @noframes
 // ==/UserScript==
 
-// ── ChatGPT Session Handoff v0.7.1 (Context Exporter + Selective Bulk) ──
+// ── ChatGPT Session Handoff v0.8.0 (Context Exporter + Selective Bulk) ──
 // Modular build: Two-Zone Handoff, GenUI/JSX Cleanup, 5-Tier Presets,
 //                Simple/Advanced Shadow DOM UI, ID/EN Toggle, Redactor,
 //                Selective Picker, Adaptive 429 Limiter, Resume Checkpoint,
@@ -34,6 +34,7 @@
       label: "Full",
       description: "Arsip mentah utuh tanpa filter",
       handoff: false,
+      pinnedStatus: false,
       roleMode: "both",
       stripGenUi: false,
       collapseSandbox: false,
@@ -57,6 +58,7 @@
       label: "Upper Balance",
       description: "Hemat zero-loss: hapus GenUI/JSX & gabung turn, semua kode & isi utuh",
       handoff: true,
+      pinnedStatus: false,
       roleMode: "both",
       stripGenUi: true,
       collapseSandbox: true,
@@ -78,8 +80,9 @@
     balanced: {
       id: "balanced",
       label: "Balance",
-      description: "Handoff dua zona: ringkas konteks awal + 8 turn terbaru utuh",
+      description: "Handoff dua zona: status card + ringkas konteks awal + 8 turn terbaru utuh",
       handoff: true,
+      pinnedStatus: true,
       roleMode: "both",
       stripGenUi: true,
       collapseSandbox: true,
@@ -101,8 +104,9 @@
     lower_balance: {
       id: "lower_balance",
       label: "Lower Balance",
-      description: "Ringkas konteks awal + 6 turn terbaru mendalam, kode 1 turn terakhir",
+      description: "Status card + ringkas konteks awal + 6 turn terbaru mendalam, kode 1 turn terakhir",
       handoff: true,
+      pinnedStatus: true,
       roleMode: "both",
       stripGenUi: true,
       collapseSandbox: true,
@@ -124,17 +128,18 @@
     ultra_compact: {
       id: "ultra_compact",
       label: "Ultra-Compact",
-      description: "Efisiensi maksimal: Assistant-only, ringkas awal + 4 turn terbaru dilindungi",
+      description: "Efisiensi maksimal: Assistant-only, status card + ringkas awal + 2 turn terbaru dilindungi",
       handoff: true,
+      pinnedStatus: true,
       roleMode: "assistant_only",
       stripGenUi: true,
       collapseSandbox: true,
       mergeAssistant: true,
       skipNarration: true,
       digestEarlier: true,
-      recentFullTurns: 4,
+      recentFullTurns: 2,
       digestMaxChars: 140,
-      protectLastAssistant: 4,
+      protectLastAssistant: 2,
       lastN: "",
       codeMode: "recent",
       codeRecent: 1,
@@ -190,6 +195,7 @@
       advancedSummary: "Pengaturan Lanjutan (Advanced)",
       sectionTwoZone: "Handoff Dua Zona (Inti Awal + Detail Terbaru)",
       labelDigestEarlier: "Ringkas konteks awal menjadi kesimpulan saja",
+      labelPinnedStatus: "Sematkan Status Checkpoint Utama di atas transkrip",
       labelRecentFullTurns: "Jumlah turn terbaru (detail penuh):",
       labelDigestMaxChars: "Batas karakter per ringkasan turn awal:",
       sectionOptimize: "Pembersihan & Filter Konteks",
@@ -273,6 +279,7 @@
       advancedSummary: "Advanced Settings",
       sectionTwoZone: "Two-Zone Handoff (Digest Earlier + Full Recent)",
       labelDigestEarlier: "Digest earlier context into key conclusions only",
+      labelPinnedStatus: "Pin a Checkpoint Status Card above the transcript",
       labelRecentFullTurns: "Recent turns to keep in full depth:",
       labelDigestMaxChars: "Max chars per earlier turn digest:",
       sectionOptimize: "Cleanup & Context Filters",
@@ -703,6 +710,14 @@
   const GENUI_CTRL_PREFIX_RE =
     /^\{(?:#(?:each|if|await|key)\b|:(?:else|then|catch)\b|\/(?:each|if|await|key)\b|@(?:body|html|const|debug)\b)/;
 
+  const GENUI_TEMPLATE_IDENT_RE =
+    /^[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*|\[\d+\]|\([^)]*\))+$/;
+  const GENUI_TEMPLATE_CALL_RE =
+    /^\([^)]+\)(?:\.[A-Za-z_$][\w$]*|\([^)]*\))+$/;
+  const GENUI_BARE_IDENT_RE = /^[A-Za-z_$][\w$]*$/;
+  const GENUI_ORPHAN_SUFFIX_RE =
+    /^(?:[\s/×x•·:,—–-]+|%\s*(?:dari\s+budget|of\s+budget)?|\/\d+(?:\s*PASS)?|s|ms|detik|sec|min|px|kb|mb|gb)?$/i;
+
   const INLINE_SVG_RE = /<svg\b[^>]*>[\s\S]*?<\/svg>/gi;
   const SANDBOX_LINK_RE = /\[([^\]]+)\]\(sandbox:\/[^)]+\)/g;
 
@@ -715,10 +730,15 @@
   const STATUS_SIGNAL_RE =
     /\b(?:PASS|FAIL|FAILED|BLOCKED|PENDING|DONE|APPROVED|REJECTED|MERGED|RELEASE|IMPLEMENTED|NOT\s+CONFIRMED|NOT\s+VERIFIED|selesai|lulus|gagal|ditutup|diterima|ditolak|keputusan|kesimpulan|rekomendasi|berhasil|diperbaiki|aman)\b/i;
 
+  const STRONG_GATE_RE =
+    /\b(?:PASS|FAIL|FAILED|BLOCKED|PENDING|APPROVED|REJECTED|NOT\s+CONFIRMED|NOT\s+VERIFIED)\b/;
+
   const METRIC_SIGNAL_RE =
     /\b\d+\s*\/\s*\d+\b|\b\d+(?:[.,]\d+)?%|\b\d+\s+(?:tes|tests|file|files|entri|temuan|gagal|failed|skipped|passed|karakter|token|node|turn)\b/i;
 
   const VERSION_SIGNAL_RE = /\b(?:RC\d+(?:\.\d+)?|v\d+\.\d+(?:\.\d+)?|SHA-256|FPR\d+(?:\.\d+)?|FRQ\d+(?:\.\d+)?)\b/i;
+  const VERSION_TOKEN_GLOBAL_RE = /\b(?:RC\d+(?:\.\d+)?|v\d+\.\d+(?:\.\d+)?)\b/g;
+  const SHA256_TOKEN_RE = /\b[a-f0-9]{16,64}\b/gi;
 
   const TABLE_LINE_RE = /^\|.*\|$/;
   const SANDBOX_ONLY_LINE_RE =
@@ -827,28 +847,60 @@
     return out;
   }
 
+  function isTemplateInterpolationInner(inner) {
+    const t = inner.trim();
+    if (!t || t.includes("\n")) return false;
+    if (/\bGenUI\./.test(t)) return true;
+    if (/=>/.test(t) && /["'`]/.test(t)) return true;
+    if (/\?[ \t]*["'][^"']+["'][ \t]*:[ \t]*["'][^"']+["']/.test(t)) return true;
+    if (GENUI_TEMPLATE_IDENT_RE.test(t)) return true;
+    if (GENUI_TEMPLATE_CALL_RE.test(t)) return true;
+    return false;
+  }
+
   function stripGenUiInlineExpressions(src) {
-    let out = "";
-    let i = 0;
-    while (i < src.length) {
-      if (src[i] === "{") {
-        const end = skipBalancedBraces(src, i);
-        if (end !== -1) {
-          const inner = src.slice(i + 1, end - 1);
-          const isGenUiExpr =
-            /\bGenUI\./.test(inner) ||
-            (/=>/.test(inner) && /["'`]/.test(inner)) ||
-            (/\?[ \t]*["'][^"']+["'][ \t]*:[ \t]*["'][^"']+["']/.test(inner));
-          if (isGenUiExpr) {
-            i = end;
-            continue;
+    const lines = src.split("\n");
+    const outLines = [];
+
+    for (const line of lines) {
+      if (!line.includes("{") || !line.includes("}")) {
+        outLines.push(line);
+        continue;
+      }
+
+      // Fast check: bare single-identifier template line such as "{gate}", "{item}", "{check}"
+      const trimmed = line.trim();
+      const singleBareMatch = /^\{([A-Za-z_$][\w$]*)\}$/.exec(trimmed);
+      if (singleBareMatch && GENUI_BARE_IDENT_RE.test(singleBareMatch[1])) {
+        continue;
+      }
+
+      let rebuilt = "";
+      let i = 0;
+      let strippedAny = false;
+      while (i < line.length) {
+        if (line[i] === "{") {
+          const end = skipBalancedBraces(line, i);
+          if (end !== -1) {
+            const inner = line.slice(i + 1, end - 1);
+            if (isTemplateInterpolationInner(inner)) {
+              strippedAny = true;
+              i = end;
+              continue;
+            }
           }
         }
+        rebuilt += line[i];
+        i++;
       }
-      out += src[i];
-      i++;
+
+      if (strippedAny && GENUI_ORPHAN_SUFFIX_RE.test(rebuilt.trim())) {
+        continue;
+      }
+      outLines.push(rebuilt);
     }
-    return out;
+
+    return outLines.join("\n");
   }
 
   function stripGenUiPlainText(text, collapseSandboxLinks = false) {
@@ -1087,6 +1139,103 @@
     }
     return result;
   }
+  function buildPinnedStatusCard(turns, options = {}) {
+    const src = Array.isArray(turns) ? turns : [];
+    if (!src.length) return { markdown: "", statusCount: 0, versionCount: 0 };
+
+    const isEn = options.lang === "en";
+    const maxGates = Math.max(1, parseInt(options.maxGates, 10) || 4);
+    const maxVersions = Math.max(1, parseInt(options.maxVersions, 10) || 5);
+
+    const assistantTurns = src.filter((t) => t && t.role === "assistant" && String(t.text || "").trim());
+    const scanPool = assistantTurns.length ? assistantTurns : src;
+
+    const gateLines = [];
+    const seenGates = new Set();
+    const versions = [];
+    const seenVersions = new Set();
+    let latestSha = "";
+
+    // Walk newest -> oldest so the latest state wins.
+    for (let i = scanPool.length - 1; i >= 0; i--) {
+      const raw = String(scanPool[i].text || "");
+      const segments = splitSegments(raw);
+      const plain = segments
+        .filter((s) => s.type !== "code")
+        .map((s) => s.content)
+        .join("\n");
+
+      const vMatches = plain.match(VERSION_TOKEN_GLOBAL_RE) || [];
+      for (const v of vMatches) {
+        if (!seenVersions.has(v) && versions.length < maxVersions) {
+          seenVersions.add(v);
+          versions.push(v);
+        }
+      }
+
+      if (!latestSha && /SHA-256/i.test(plain)) {
+        const shaMatches = plain.match(SHA256_TOKEN_RE) || [];
+        if (shaMatches.length) {
+          latestSha = shaMatches[0].slice(0, 16) + "…";
+        }
+      }
+
+      if (gateLines.length < maxGates) {
+        const lines = plain.split("\n");
+        for (let j = lines.length - 1; j >= 0; j--) {
+          const ln = lines[j].trim();
+          if (!ln || isDigestNoiseLine(ln)) continue;
+          if (!STRONG_GATE_RE.test(ln)) continue;
+          const clean = cleanSingleLine(ln);
+          if (clean.length < 12) continue;
+          const key = clean.toLowerCase().slice(0, 80);
+          if (seenGates.has(key)) continue;
+          seenGates.add(key);
+          gateLines.push(clipAtBoundary(clean, 150));
+          if (gateLines.length >= maxGates) break;
+        }
+      }
+
+      if (gateLines.length >= maxGates && versions.length >= maxVersions && latestSha) {
+        break;
+      }
+    }
+
+    const lastAssistant = assistantTurns[assistantTurns.length - 1];
+    const latestCheckpoint = lastAssistant ? extractTurnDigest(lastAssistant.text, 180) : "";
+
+    if (!gateLines.length && !versions.length && !latestCheckpoint) {
+      return { markdown: "", statusCount: 0, versionCount: 0 };
+    }
+
+    const rows = [];
+    if (versions.length || latestSha) {
+      const label = isEn ? "Versions / Hashes" : "Versi / Hash";
+      const items = [...versions];
+      if (latestSha) items.push(`SHA-256: \`${latestSha}\``);
+      rows.push(`- **${label}:** ${items.join(" · ")}`);
+    }
+    if (latestCheckpoint) {
+      rows.push(
+        isEn
+          ? `- **Latest checkpoint:** ${latestCheckpoint}`
+          : `- **Checkpoint terakhir:** ${latestCheckpoint}`
+      );
+    }
+    if (gateLines.length) {
+      rows.push(
+        isEn ? "- **Recent status / gates:**" : "- **Status / gate terbaru:**"
+      );
+      gateLines.forEach((g) => rows.push(`  - ${g}`));
+    }
+
+    const heading = isEn ? "## Pinned Checkpoint Status" : "## Status Checkpoint Utama";
+    return {
+      markdown: `${heading}\n\n${rows.join("\n")}`,
+      statusCount: gateLines.length,
+      versionCount: versions.length,
+    };
+  }
 
   // ── src/core/redactor.js ──
   const REDACTION_RULES = [
@@ -1196,6 +1345,7 @@
     const skipNarration = applyFilters && Boolean(options?.skipNarration);
     const roleMode = applyFilters ? options?.roleMode || "both" : "both";
     const digestEarlier = applyFilters && Boolean(options?.digestEarlier);
+    const pinnedStatus = applyFilters && Boolean(options?.pinnedStatus);
     const recentFullTurns = parseNonNegInt(options?.recentFullTurns, 0);
     const digestMaxChars = Math.max(60, parseNonNegInt(options?.digestMaxChars, 200));
     const protectLastAssistant = parseNonNegInt(options?.protectLastAssistant, 0);
@@ -1246,6 +1396,22 @@
     let truncatedCode = 0;
     let trimmedMsgs = 0;
     let redactedCount = 0;
+
+    // Optional v0.8.0 Pinned Checkpoint Status Card
+    let pinnedCardMd = "";
+    let pinnedStatusCount = 0;
+    if (pinnedStatus && selected.length > 0) {
+      const card = buildPinnedStatusCard(selected, { lang: isEn ? "en" : "id" });
+      if (earlyTurns.length > 0 || card.statusCount > 0 || card.versionCount > 0) {
+        pinnedCardMd = card.markdown;
+        pinnedStatusCount = card.statusCount;
+      }
+      if (redactEnabled && pinnedCardMd) {
+        const rd = redactSensitiveText(pinnedCardMd, { enabled: true, customTerms });
+        pinnedCardMd = rd.text;
+        redactedCount += rd.count;
+      }
+    }
 
     // Process early digest zone
     const digestLines = earlyTurns
@@ -1334,6 +1500,9 @@
     if (roleMode === "assistant_only") {
       filterNotes.push(isEn ? "Assistant-only" : "Khusus Assistant");
     }
+    if (pinnedCardMd) {
+      filterNotes.push(isEn ? "Pinned status card" : "Status card disematkan");
+    }
     if (earlyTurns.length > 0) {
       if (trimmedMsgs > 0) {
         filterNotes.push(
@@ -1374,7 +1543,9 @@
       ? isEn
         ? [
             "Below is the previous conversation history being continued in a new session due to a context limit.",
-            trimmedMsgs > 0 ? "Use it as primary context. Earlier turns are condensed into key conclusions; some long recent turns were trimmed to fit the manual limit. Do not repeat the whole transcript—briefly confirm you understand, then continue with the next instruction." : "Use it as primary context. Earlier turns are condensed into key conclusions; the latest turns preserve full detail. Do not repeat the whole transcript—briefly confirm you understand, then continue with the next instruction.",
+            trimmedMsgs > 0
+              ? "Use it as primary context. Earlier turns are condensed into key conclusions; some long recent turns were trimmed to fit the manual limit. Do not repeat the whole transcript—briefly confirm you understand, then continue with the next instruction."
+              : "Use it as primary context. Earlier turns are condensed into key conclusions; the latest turns preserve full detail. Do not repeat the whole transcript—briefly confirm you understand, then continue with the next instruction.",
             ...(filterNotes.length
               ? ["Note: markup, older turns, code blocks, or sensitive tokens were intentionally filtered/redacted."]
               : []),
@@ -1384,7 +1555,9 @@
           ].join("\n")
         : [
             "Berikut adalah riwayat percakapan sebelumnya yang dilanjutkan ke sesi baru karena batas limit tercapai.",
-            trimmedMsgs > 0 ? "Gunakan isi di bawah sebagai konteks utama. Konteks awal diringkas menjadi inti kesimpulan, sementara sebagian turn terbaru yang sangat panjang dipotong sesuai batas manual. Jangan mengulang seluruh isi—konfirmasi singkat bahwa konteks sudah dipahami, lalu lanjutkan sesuai instruksi berikutnya." : "Gunakan isi di bawah sebagai konteks utama. Konteks awal diringkas menjadi inti kesimpulan, sementara beberapa turn terbaru dijaga detail penuh. Jangan mengulang seluruh isi—konfirmasi singkat bahwa konteks sudah dipahami, lalu lanjutkan sesuai instruksi berikutnya.",
+            trimmedMsgs > 0
+              ? "Gunakan isi di bawah sebagai konteks utama. Konteks awal diringkas menjadi inti kesimpulan, sementara sebagian turn terbaru yang sangat panjang dipotong sesuai batas manual. Jangan mengulang seluruh isi—konfirmasi singkat bahwa konteks sudah dipahami, lalu lanjutkan sesuai instruksi berikutnya."
+              : "Gunakan isi di bawah sebagai konteks utama. Konteks awal diringkas menjadi inti kesimpulan, sementara beberapa turn terbaru dijaga detail penuh. Jangan mengulang seluruh isi—konfirmasi singkat bahwa konteks sudah dipahami, lalu lanjutkan sesuai instruksi berikutnya.",
             ...(filterNotes.length
               ? ["Catatan: sebagian markup UI, konteks awal, blok kode, atau data sensitif telah diringkas/disensor sengaja demi efisiensi token & menjaga privasi."]
               : []),
@@ -1410,6 +1583,9 @@
     ].join("\n");
 
     const bodyParts = [];
+    if (pinnedCardMd) {
+      bodyParts.push(pinnedCardMd);
+    }
     if (digestLines.length > 0) {
       bodyParts.push(
         isEn
@@ -1445,6 +1621,8 @@
       mergedTurnCount,
       earlyDigestCount: earlyTurns.length,
       recentFullCount: recentTurns.length,
+      pinnedStatusActive: Boolean(pinnedCardMd),
+      pinnedStatusCount,
       genUiRemovedChars,
       skippedNarration: merged.skippedNarration,
       removedCode,
@@ -2695,7 +2873,7 @@
           <div class="header">
             <div class="title-wrap">
               <h2 id="cge-title">ChatGPT Session Handoff</h2>
-              <span class="badge">v0.7.1 · Shadow DOM</span>
+              <span class="badge">v0.8.0 · Shadow DOM</span>
             </div>
             <div class="header-actions">
               <div class="lang-toggle" role="group" aria-label="Language">
@@ -2741,6 +2919,10 @@
                   <div class="card-section">
                     <div class="section-label" data-i18n="sectionTwoZone"></div>
                     <div class="general-opts" style="margin-bottom:0">
+                      <label class="check-label">
+                        <input type="checkbox" id="cge-pinned-status" checked />
+                        <span data-i18n="labelPinnedStatus"></span>
+                      </label>
                       <label class="check-label">
                         <input type="checkbox" id="cge-digest-earlier" checked />
                         <span data-i18n="labelDigestEarlier"></span>
@@ -2961,6 +3143,7 @@
       handoff: $("#cge-handoff"),
       redact: $("#cge-redact"),
       customRedact: $("#cge-custom-redact"),
+      pinnedStatus: $("#cge-pinned-status"),
       digestEarlier: $("#cge-digest-earlier"),
       twoZoneWrap: $("#cge-twozone-wrap"),
       digestCharsWrap: $("#cge-digest-chars-wrap"),
@@ -3065,6 +3248,7 @@
         handoff: els.handoff.checked,
         redactEnabled: els.redact.checked,
         customRedactTerms: els.customRedact.value,
+        pinnedStatus: els.pinnedStatus.checked,
         digestEarlier: els.digestEarlier.checked,
         recentFullTurns: els.recentFull.value,
         digestMaxChars: els.digestChars.value,
@@ -3094,6 +3278,7 @@
       els.collapseSandbox.checked = preset.collapseSandbox;
       els.mergeAssistant.checked = preset.mergeAssistant;
       els.skipNarration.checked = preset.skipNarration;
+      els.pinnedStatus.checked = Boolean(preset.pinnedStatus);
       els.digestEarlier.checked = preset.digestEarlier;
       els.recentFull.value = String(preset.recentFullTurns || 8);
       els.digestChars.value = String(preset.digestMaxChars || 220);
@@ -3587,6 +3772,7 @@
       const tags = [];
       if (filtered.genUiRemovedChars) tags.push(isEn ? `GenUI -${formatNumber(filtered.genUiRemovedChars)} chars` : `GenUI -${formatNumber(filtered.genUiRemovedChars)} kar`);
       if (filtered.skippedNarration) tags.push(isEn ? `${filtered.skippedNarration} narration skipped` : `${filtered.skippedNarration} narasi dilewati`);
+      if (filtered.pinnedStatusActive) tags.push(isEn ? "status card" : "status card");
       if (filtered.earlyDigestCount) tags.push(isEn ? `${filtered.earlyDigestCount} digest + ${filtered.recentFullCount} full` : `${filtered.earlyDigestCount} ringkas + ${filtered.recentFullCount} utuh`);
       if (filtered.removedCode) tags.push(isEn ? `${filtered.removedCode} code stripped` : `${filtered.removedCode} kode dihapus`);
       if (filtered.truncatedCode) tags.push(isEn ? `${filtered.truncatedCode} code truncated` : `${filtered.truncatedCode} kode dipangkas`);
@@ -3616,6 +3802,7 @@
       els.handoff,
       els.redact,
       els.customRedact,
+      els.pinnedStatus,
       els.digestEarlier,
       els.recentFull,
       els.digestChars,
@@ -3724,7 +3911,7 @@
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "cge-fab";
-    btn.title = "Open / Close ChatGPT Session Handoff (v0.7.1)";
+    btn.title = "Open / Close ChatGPT Session Handoff (v0.8.0)";
     btn.textContent = "↓ Session Handoff";
 
     btn.addEventListener("click", async () => {

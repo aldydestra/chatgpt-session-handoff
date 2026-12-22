@@ -28,7 +28,7 @@ export function createExporterModal() {
         <div class="header">
           <div class="title-wrap">
             <h2 id="cge-title">ChatGPT Session Handoff</h2>
-            <span class="badge">v0.7.1 · Shadow DOM</span>
+            <span class="badge">v0.8.0 · Shadow DOM</span>
           </div>
           <div class="header-actions">
             <div class="lang-toggle" role="group" aria-label="Language">
@@ -74,6 +74,10 @@ export function createExporterModal() {
                 <div class="card-section">
                   <div class="section-label" data-i18n="sectionTwoZone"></div>
                   <div class="general-opts" style="margin-bottom:0">
+                    <label class="check-label">
+                      <input type="checkbox" id="cge-pinned-status" checked />
+                      <span data-i18n="labelPinnedStatus"></span>
+                    </label>
                     <label class="check-label">
                       <input type="checkbox" id="cge-digest-earlier" checked />
                       <span data-i18n="labelDigestEarlier"></span>
@@ -294,6 +298,7 @@ export function createExporterModal() {
     handoff: $("#cge-handoff"),
     redact: $("#cge-redact"),
     customRedact: $("#cge-custom-redact"),
+    pinnedStatus: $("#cge-pinned-status"),
     digestEarlier: $("#cge-digest-earlier"),
     twoZoneWrap: $("#cge-twozone-wrap"),
     digestCharsWrap: $("#cge-digest-chars-wrap"),
@@ -398,6 +403,7 @@ export function createExporterModal() {
       handoff: els.handoff.checked,
       redactEnabled: els.redact.checked,
       customRedactTerms: els.customRedact.value,
+      pinnedStatus: els.pinnedStatus.checked,
       digestEarlier: els.digestEarlier.checked,
       recentFullTurns: els.recentFull.value,
       digestMaxChars: els.digestChars.value,
@@ -427,6 +433,7 @@ export function createExporterModal() {
     els.collapseSandbox.checked = preset.collapseSandbox;
     els.mergeAssistant.checked = preset.mergeAssistant;
     els.skipNarration.checked = preset.skipNarration;
+    els.pinnedStatus.checked = Boolean(preset.pinnedStatus);
     els.digestEarlier.checked = preset.digestEarlier;
     els.recentFull.value = String(preset.recentFullTurns || 8);
     els.digestChars.value = String(preset.digestMaxChars || 220);

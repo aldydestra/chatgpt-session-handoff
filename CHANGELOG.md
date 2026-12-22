@@ -2,6 +2,15 @@
 
 All notable changes to **ChatGPT Session Handoff** are documented in this file.
 
+## v0.8.0 — Pinned Checkpoint Status Card
+- Added deterministic `buildPinnedStatusCard` in `src/core/context-optimizer.js` to extract the latest version/RC tokens, truncated `SHA-256` checksum, strongest recent gate statuses (`PASS`, `BLOCKED`, `PENDING`, `FAIL`), and latest Assistant checkpoint summary strictly from the exported transcript.
+- Integrated the Pinned Checkpoint Status Card above the Two-Zone history in `src/core/markdown.js` (enabled by default in `Balance`, `Lower Balance`, and `Ultra-Compact`).
+- Added a bilingual `ID`/`EN` toggle (`#cge-pinned-status`) inside the Two-Zone settings panel in `src/ui/modal-shadow.js` and updated the badge to `v0.8.0 · Shadow DOM`.
+
+## v0.7.2 — Template Interpolation Cleanup & Ultra-Compact Size Ordering
+- Extended `stripGenUiInlineExpressions` in `src/core/context-optimizer.js` to remove residual Svelte/GenUI template interpolation placeholders (such as `{m.name}`, `{m.v}{m.unit} / {m.max}{m.unit}`, `{(m.v/m.max*100).toFixed(1)}% dari budget`, `{gate}`, `{s[0]}`, and `{Object.values(checked).filter(Boolean).length}/16 PASS`) outside fenced code blocks.
+- Adjusted `Ultra-Compact` preset in `src/core/utils.js` from `recentFullTurns: 4` / `protectLastAssistant: 4` to `recentFullTurns: 2` / `protectLastAssistant: 2` so its output size sits strictly below `Lower Balance`.
+
 ## v0.7.1 — Quote/Brace-Aware GenUI Stripper, High-Signal Digest & Protected Recent Zone
 - Rewrote `stripGenUiMarkup` in `src/core/context-optimizer.js` with a quote- and brace-aware scanner to eliminate JSX arrow-function (`onClick={()=>GenUI.copy(...)}`), ternary `>`, and nested `{#each [...] as m}` leaks without touching fenced code blocks.
 - Upgraded `extractTurnDigest` scoring to skip opening progress narration, Markdown table headers, and standalone `[sandbox]` download labels while prioritizing concrete decisions, statuses (`PASS`, `BLOCKED`, `PENDING`), and metrics.

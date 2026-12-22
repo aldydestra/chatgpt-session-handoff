@@ -453,6 +453,7 @@ export async function runExporter() {
     const tags = [];
     if (filtered.genUiRemovedChars) tags.push(isEn ? `GenUI -${formatNumber(filtered.genUiRemovedChars)} chars` : `GenUI -${formatNumber(filtered.genUiRemovedChars)} kar`);
     if (filtered.skippedNarration) tags.push(isEn ? `${filtered.skippedNarration} narration skipped` : `${filtered.skippedNarration} narasi dilewati`);
+    if (filtered.pinnedStatusActive) tags.push(isEn ? "status card" : "status card");
     if (filtered.earlyDigestCount) tags.push(isEn ? `${filtered.earlyDigestCount} digest + ${filtered.recentFullCount} full` : `${filtered.earlyDigestCount} ringkas + ${filtered.recentFullCount} utuh`);
     if (filtered.removedCode) tags.push(isEn ? `${filtered.removedCode} code stripped` : `${filtered.removedCode} kode dihapus`);
     if (filtered.truncatedCode) tags.push(isEn ? `${filtered.truncatedCode} code truncated` : `${filtered.truncatedCode} kode dipangkas`);
@@ -482,6 +483,7 @@ export async function runExporter() {
     els.handoff,
     els.redact,
     els.customRedact,
+    els.pinnedStatus,
     els.digestEarlier,
     els.recentFull,
     els.digestChars,
