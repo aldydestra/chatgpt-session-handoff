@@ -205,6 +205,11 @@ function stripGenUiTags(src) {
       if (info && GENUI_TAG_NAMES.has(info.name)) {
         const end = findTagEnd(src, info.afterName);
         if (end !== -1) {
+          const prevCh = out.length ? out[out.length - 1] : "";
+          const nextCh = end < src.length ? src[end] : "";
+          if (/[A-Za-z0-9]/.test(prevCh) && /[A-Za-z0-9]/.test(nextCh)) {
+            out += " ";
+          }
           i = end;
           continue;
         }
@@ -577,7 +582,16 @@ export function buildPinnedStatusCard(turns, options = {}) {
   }
 
   const lastAssistant = assistantTurns[assistantTurns.length - 1];
-  const latestCheckpoint = lastAssistant ? extractTurnDigest(lastAssistant.text, 180) : "";
+  let latestCheckpoint = lastAssistant ? extractTurnDigest(lastAssistant.text, 180) : "";
+  if (lastAssistant && latestCheckpoint) {
+    const headingMatch = String(lastAssistant.text || "").match(/^#{1,3}\s+([^\n]{6,80})$/m);
+    if (headingMatch) {
+      const hClean = cleanSingleLine(headingMatch[1]);
+      if (hClean && !latestCheckpoint.toLowerCase().includes(hClean.toLowerCase().slice(0, 18))) {
+        latestCheckpoint = `${hClean} — ${latestCheckpoint}`;
+      }
+    }
+  }
 
   if (!gateLines.length && !versions.length && !latestCheckpoint) {
     return { markdown: "", statusCount: 0, versionCount: 0 };

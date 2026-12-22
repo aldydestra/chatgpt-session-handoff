@@ -1,4 +1,4 @@
-// ── ChatGPT Session Handoff v0.8.0 (Context Exporter + Selective Bulk) ──
+// ── ChatGPT Session Handoff v0.8.1 (Context Exporter + Selective Bulk) ──
 // Modular build: Two-Zone Handoff, GenUI/JSX Cleanup, 5-Tier Presets,
 //                Simple/Advanced Shadow DOM UI, ID/EN Toggle, Redactor,
 //                Selective Picker, Adaptive 429 Limiter, Resume Checkpoint,
@@ -39,31 +39,7 @@
     upper_balance: {
       id: "upper_balance",
       label: "Upper Balance",
-      description: "Hemat zero-loss: hapus GenUI/JSX & gabung turn, semua kode & isi utuh",
-      handoff: true,
-      pinnedStatus: false,
-      roleMode: "both",
-      stripGenUi: true,
-      collapseSandbox: true,
-      mergeAssistant: true,
-      skipNarration: false,
-      digestEarlier: false,
-      recentFullTurns: 0,
-      digestMaxChars: 220,
-      protectLastAssistant: 4,
-      lastN: "",
-      codeMode: "keep",
-      codeRecent: 2,
-      codeLines: 20,
-      trimEnabled: false,
-      trimChars: 3000,
-      trimMode: "head_tail",
-      trimAssistantOnly: true,
-    },
-    balanced: {
-      id: "balanced",
-      label: "Balance",
-      description: "Handoff dua zona: status card + ringkas konteks awal + 8 turn terbaru utuh",
+      description: "Handoff mendalam: status card + ringkas awal + 24 turn terbaru & semua kode utuh",
       handoff: true,
       pinnedStatus: true,
       roleMode: "both",
@@ -72,12 +48,36 @@
       mergeAssistant: true,
       skipNarration: true,
       digestEarlier: true,
-      recentFullTurns: 8,
+      recentFullTurns: 24,
+      digestMaxChars: 280,
+      protectLastAssistant: 24,
+      lastN: "",
+      codeMode: "keep",
+      codeRecent: 6,
+      codeLines: 24,
+      trimEnabled: false,
+      trimChars: 4000,
+      trimMode: "head_tail",
+      trimAssistantOnly: true,
+    },
+    balanced: {
+      id: "balanced",
+      label: "Balance",
+      description: "Seimbang harian: status card + ringkas awal + 10 turn terbaru utuh, kode 3 turn terakhir",
+      handoff: true,
+      pinnedStatus: true,
+      roleMode: "both",
+      stripGenUi: true,
+      collapseSandbox: true,
+      mergeAssistant: true,
+      skipNarration: true,
+      digestEarlier: true,
+      recentFullTurns: 10,
       digestMaxChars: 220,
-      protectLastAssistant: 8,
+      protectLastAssistant: 10,
       lastN: "",
       codeMode: "recent",
-      codeRecent: 2,
+      codeRecent: 3,
       codeLines: 20,
       trimEnabled: true,
       trimChars: 2500,
@@ -819,6 +819,11 @@
         if (info && GENUI_TAG_NAMES.has(info.name)) {
           const end = findTagEnd(src, info.afterName);
           if (end !== -1) {
+            const prevCh = out.length ? out[out.length - 1] : "";
+            const nextCh = end < src.length ? src[end] : "";
+            if (/[A-Za-z0-9]/.test(prevCh) && /[A-Za-z0-9]/.test(nextCh)) {
+              out += " ";
+            }
             i = end;
             continue;
           }
@@ -1185,7 +1190,16 @@
     }
 
     const lastAssistant = assistantTurns[assistantTurns.length - 1];
-    const latestCheckpoint = lastAssistant ? extractTurnDigest(lastAssistant.text, 180) : "";
+    let latestCheckpoint = lastAssistant ? extractTurnDigest(lastAssistant.text, 180) : "";
+    if (lastAssistant && latestCheckpoint) {
+      const headingMatch = String(lastAssistant.text || "").match(/^#{1,3}\s+([^\n]{6,80})$/m);
+      if (headingMatch) {
+        const hClean = cleanSingleLine(headingMatch[1]);
+        if (hClean && !latestCheckpoint.toLowerCase().includes(hClean.toLowerCase().slice(0, 18))) {
+          latestCheckpoint = `${hClean} — ${latestCheckpoint}`;
+        }
+      }
+    }
 
     if (!gateLines.length && !versions.length && !latestCheckpoint) {
       return { markdown: "", statusCount: 0, versionCount: 0 };
@@ -2856,7 +2870,7 @@
           <div class="header">
             <div class="title-wrap">
               <h2 id="cge-title">ChatGPT Session Handoff</h2>
-              <span class="badge">v0.8.0 · Shadow DOM</span>
+              <span class="badge">v0.8.1 · Shadow DOM</span>
             </div>
             <div class="header-actions">
               <div class="lang-toggle" role="group" aria-label="Language">

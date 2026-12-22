@@ -2,6 +2,11 @@
 
 All notable changes to **ChatGPT Session Handoff** are documented in this file.
 
+## v0.8.1 — Balanced 5-Tier Preset Curve & GenUI Spacing Fix
+- Re-proportioned `Upper Balance` (`recentFullTurns: 24`, `digestEarlier: true`, `pinnedStatus: true`, `codeMode: "keep"`, `digestMaxChars: 280`) and `Balance` (`recentFullTurns: 10`, `codeRecent: 3`) in `src/core/utils.js` to eliminate the ~6× size cliff between `Upper Balance` and `Balance` (creating a smooth ~2× step-down across all 5 tiers).
+- Fixed missing word/number spacing when stripping adjacent GenUI tags in `stripGenUiTags` (`integrity534/534` → `integrity 534/534`, `tests19/19` → `tests 19/19`).
+- Enriched `Latest checkpoint` in `buildPinnedStatusCard` with the latest Assistant Markdown heading when present.
+
 ## v0.8.0 — Pinned Checkpoint Status Card
 - Added deterministic `buildPinnedStatusCard` in `src/core/context-optimizer.js` to extract the latest version/RC tokens, truncated `SHA-256` checksum, strongest recent gate statuses (`PASS`, `BLOCKED`, `PENDING`, `FAIL`), and latest Assistant checkpoint summary strictly from the exported transcript.
 - Integrated the Pinned Checkpoint Status Card above the Two-Zone history in `src/core/markdown.js` (enabled by default in `Balance`, `Lower Balance`, and `Ultra-Compact`).

@@ -527,3 +527,17 @@ test("buildPinnedStatusCard extracts latest versions, SHA-256, gates, and checkp
   assert.match(out.md, /Status Checkpoint Utama/);
   assert.match(out.md, /Status card disematkan/);
 });
+
+test("stripGenUiMarkup preserves space between adjacent alphanumeric text across stripped tags (v0.8.1)", () => {
+  const src = "<row><text>RC13.29 source integrity</text><text>534/534 PASS</text></row>";
+  const res = stripGenUiMarkup(src);
+  assert.equal(res.text, "RC13.29 source integrity 534/534 PASS");
+});
+
+test("presets follow a smooth descending ladder with Upper Balance digesting earlier turns (v0.8.1)", () => {
+  assert.equal(PRESETS.upper_balance.digestEarlier, true);
+  assert.equal(PRESETS.upper_balance.recentFullTurns, 24);
+  assert.equal(PRESETS.balanced.recentFullTurns, 10);
+  assert.equal(PRESETS.lower_balance.recentFullTurns, 6);
+  assert.equal(PRESETS.ultra_compact.recentFullTurns, 2);
+});
