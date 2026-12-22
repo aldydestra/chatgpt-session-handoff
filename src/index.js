@@ -88,9 +88,7 @@ export async function runExporter() {
 
   function refreshCpSummary() {
     const sum = checkpoint.getSummary();
-    els.cpSummary.textContent =
-      `Checkpoint: ${sum.exportedCount} selesai` +
-      (sum.failedCount ? ` · ${sum.failedCount} gagal` : "");
+    els.cpSummary.textContent = t().cpSummary(sum.exportedCount, sum.failedCount);
   }
 
   function getFilteredBulkItems() {
@@ -106,11 +104,11 @@ export async function runExporter() {
   function renderBulkList() {
     refreshCpSummary();
     const visible = getFilteredBulkItems();
-    els.bulkCount.textContent = `${selectedIds.size} dipilih dari ${bulkItems.length} percakapan`;
+    els.bulkCount.textContent = t().bulkSelectedOf(selectedIds.size, bulkItems.length);
 
     if (!visible.length) {
       els.bulkList.innerHTML = `<div class="bulk-empty">${
-        bulkItems.length ? "Tidak ada judul/ID yang cocok dengan pencarian." : "Belum ada daftar yang dimuat."
+        bulkItems.length ? t().bulkNoMatch : t().bulkEmpty
       }</div>`;
       return;
     }
@@ -126,7 +124,7 @@ export async function runExporter() {
       cb.addEventListener("change", () => {
         if (cb.checked) selectedIds.add(item.id);
         else selectedIds.delete(item.id);
-        els.bulkCount.textContent = `${selectedIds.size} dipilih dari ${bulkItems.length} percakapan`;
+        els.bulkCount.textContent = t().bulkSelectedOf(selectedIds.size, bulkItems.length);
       });
 
       const titleSpan = document.createElement("span");
@@ -435,29 +433,20 @@ export async function runExporter() {
 
   function refreshStats() {
     modal.syncConditionalUI();
-  modal.setBulkStatus(t().bulkIdle);
-
-  els.langBtns.forEach((btn) => {
-    btn.addEventListener("click", () => {
-      modal.applyLang(btn.dataset.lang);
-      renderBulkList();
-      if (els.controls.style.display === "block" && typeof refreshStatsRef === "function") {
-        refreshStatsRef();
-      }
-    });
-  });
-  let refreshStatsRef = null;
     const opts = modal.readOptions();
     const raw = buildMarkdown(meta, allMessages, opts, false);
     const filtered = buildMarkdown(meta, allMessages, opts, true);
 
-    let line1 = `${filtered.count}/${filtered.total} pesan aktif · ${formatNumber(
-      filtered.md.length
-    )} karakter · ~${formatNumber(filtered.estTokens)} token`;
+    let line1 = t().statLine(
+      filtered.count,
+      filtered.total,
+      formatNumber(filtered.md.length),
+      formatNumber(filtered.estTokens)
+    );
 
     if (filtered.md.length < raw.md.length && raw.md.length > 0) {
       const pctSaved = Math.round(((raw.md.length - filtered.md.length) / raw.md.length) * 100);
-      line1 += ` (hemat ${pctSaved}% dari ~${formatNumber(raw.estTokens)})`;
+      line1 += t().statSaved(pctSaved, formatNumber(raw.estTokens));
     }
 
     const isEn = modal.getLang() === "en";

@@ -3,12 +3,24 @@
 **Token-saving context exporter for active ChatGPT sessions and crash-proof selective bulk backups.**
 
 [![CI](https://github.com/aldydestra/chatgpt-session-handoff/actions/workflows/ci.yml/badge.svg)](https://github.com/aldydestra/chatgpt-session-handoff/actions/workflows/ci.yml)
-![Version](https://img.shields.io/badge/version-v0.6.3-10a37f)
+![Version](https://img.shields.io/badge/version-v0.6.4-10a37f)
 ![Privacy](https://img.shields.io/badge/privacy-100%25_client--side-blue)
 
 English | [Bahasa Indonesia](README.id.md)
 
 **100% client-side · Zero telemetry · No external servers · `@grant none`**
+
+## Screenshots
+
+| Active Chat (Handoff) — ID | Selective Bulk — ID |
+|---|---|
+| ![Active Chat Handoff (ID)](docs/screenshots/active-chat-id.png) | ![Selective Bulk (ID)](docs/screenshots/selective-bulk-id.png) |
+
+| Active Chat + Preview — EN | Selective Bulk — EN |
+|---|---|
+| ![Active Chat Preview (EN)](docs/screenshots/active-chat-en-preview.png) | ![Selective Bulk (EN)](docs/screenshots/selective-bulk-en.png) |
+
+*Screenshots captured from running v0.6.3 on `chatgpt.com` (header branding and remaining EN labels were synced in v0.6.4).*
 
 ## Install (No DevTools Required)
 
@@ -73,6 +85,7 @@ chatgpt-session-handoff/
 │   ├── chatgpt-session-handoff.js
 │   ├── chatgpt-session-handoff.user.js
 │   └── chatgpt-session-handoff.bookmarklet.txt
+├── docs/screenshots/
 ├── scripts/
 │   └── build.mjs
 ├── src/
@@ -82,8 +95,7 @@ chatgpt-session-handoff/
 │   └── ui/            # modal-shadow, styles
 ├── tests/
 │   └── core.test.mjs
-├── upstream/          # Unmodified original reference
-└── docs/
+└── upstream/          # Unmodified original reference
 ```
 
 See [`CONTRIBUTING.md`](CONTRIBUTING.md) if you plan to open a pull request.

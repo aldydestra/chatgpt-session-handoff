@@ -27,8 +27,8 @@ export function createExporterModal() {
       <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="cge-title">
         <div class="header">
           <div class="title-wrap">
-            <h2 id="cge-title">ChatGPT Context Exporter</h2>
-            <span class="badge">v0.6.0 · Shadow DOM</span>
+            <h2 id="cge-title">ChatGPT Session Handoff</h2>
+            <span class="badge">v0.6.4 · Shadow DOM</span>
           </div>
           <div class="header-actions">
             <div class="lang-toggle" role="group" aria-label="Language">

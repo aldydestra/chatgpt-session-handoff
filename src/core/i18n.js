@@ -2,7 +2,7 @@ export const LANG_STORAGE_KEY = "cge_ui_lang";
 
 export const MESSAGES = {
   id: {
-    appTitle: "ChatGPT Context Exporter",
+    appTitle: "ChatGPT Session Handoff",
     tabSingle: "Chat Aktif (Handoff)",
     tabBulk: "Selective Bulk",
     statusCheckingUrl: "Memeriksa URL percakapan...",
@@ -63,9 +63,13 @@ export const MESSAGES = {
     btnResume: "Resume",
     btnCancel: "Batal",
     footerHeuristic: "Estimasi token memakai heuristik ~karakter / 4.",
+    cpSummary: (done, fail) => `Checkpoint: ${done} selesai` + (fail ? ` · ${fail} gagal` : ""),
+    bulkSelectedOf: (sel, total) => `${sel} dipilih dari ${total} percakapan`,
+    statLine: (cnt, tot, chars, toks) => `${cnt}/${tot} pesan aktif · ${chars} karakter · ~${toks} token`,
+    statSaved: (pct, rawToks) => ` (hemat ${pct}% dari ~${rawToks})`,
   },
   en: {
-    appTitle: "ChatGPT Context Exporter",
+    appTitle: "ChatGPT Session Handoff",
     tabSingle: "Active Chat (Handoff)",
     tabBulk: "Selective Bulk",
     statusCheckingUrl: "Checking conversation URL...",
@@ -126,6 +130,10 @@ export const MESSAGES = {
     btnResume: "Resume",
     btnCancel: "Cancel",
     footerHeuristic: "Token estimate uses a ~chars / 4 heuristic.",
+    cpSummary: (done, fail) => `Checkpoint: ${done} done` + (fail ? ` · ${fail} failed` : ""),
+    bulkSelectedOf: (sel, total) => `${sel} selected of ${total} conversations`,
+    statLine: (cnt, tot, chars, toks) => `${cnt}/${tot} active msgs · ${chars} chars · ~${toks} tokens`,
+    statSaved: (pct, rawToks) => ` (saved ${pct}% from ~${rawToks})`,
   },
 };
 

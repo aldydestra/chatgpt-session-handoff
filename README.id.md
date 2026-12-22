@@ -3,12 +3,24 @@
 **Exporter konteks hemat token untuk sesi aktif ChatGPT dan backup massal selektif yang tahan crash.**
 
 [![CI](https://github.com/aldydestra/chatgpt-session-handoff/actions/workflows/ci.yml/badge.svg)](https://github.com/aldydestra/chatgpt-session-handoff/actions/workflows/ci.yml)
-![Versi](https://img.shields.io/badge/version-v0.6.3-10a37f)
+![Versi](https://img.shields.io/badge/version-v0.6.4-10a37f)
 ![Privasi](https://img.shields.io/badge/privacy-100%25_client--side-blue)
 
 [English](README.md) | Bahasa Indonesia
 
 **100% lokal di browser · Tanpa telemetri · Tanpa server eksternal · `@grant none`**
+
+## Tampilan Aplikasi
+
+| Active Chat (Handoff) — ID | Selective Bulk — ID |
+|---|---|
+| ![Active Chat Handoff (ID)](docs/screenshots/active-chat-id.png) | ![Selective Bulk (ID)](docs/screenshots/selective-bulk-id.png) |
+
+| Active Chat + Preview — EN | Selective Bulk — EN |
+|---|---|
+| ![Active Chat Preview (EN)](docs/screenshots/active-chat-en-preview.png) | ![Selective Bulk (EN)](docs/screenshots/selective-bulk-en.png) |
+
+*Tangkapan layar diambil dari v0.6.3 di `chatgpt.com` (judul header dan sisa label EN diselaraskan di v0.6.4).*
 
 ## Instalasi (Tanpa DevTools)
 

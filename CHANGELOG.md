@@ -2,6 +2,12 @@
 
 All notable changes to **ChatGPT Session Handoff** are documented in this file.
 
+## v0.6.4 — Header Branding, Full EN Localization & Screenshots
+- Updated modal header title to **ChatGPT Session Handoff** and version badge to `v0.6.4 · Shadow DOM`.
+- Fixed remaining hardcoded Indonesian strings in `src/index.js` so stats, bulk selection count, checkpoint summary, and empty/no-match states translate cleanly in `EN` mode (`src/core/i18n.js`).
+- Removed a duplicate `langBtns` listener block accidentally placed inside `refreshStats()` in `src/index.js`.
+- Added live screenshots under `docs/screenshots/` and embedded them in `README.md` and `README.id.md`.
+
 ## v0.6.3 — Documentation, Badges & Userscript Auto-Update
 - Configured repository metadata URLs (`@namespace`, `@homepageURL`, `@supportURL`, `@updateURL`, and `@downloadURL`) in `scripts/build.mjs` so Tampermonkey/Violentmonkey auto-updates work out of the box.
 - Updated `README.md` with a direct 1-click Userscript install link, status/privacy badges, a browser support table, and a collapsible project structure section.
