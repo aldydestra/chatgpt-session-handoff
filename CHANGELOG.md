@@ -2,6 +2,13 @@
 
 All notable changes to **ChatGPT Session Handoff** are documented in this file.
 
+## v0.9.0 — Persistent Settings, Handoff Templates & Auto-Split Multi-Part (Chunking)
+
+- **Settings Persistence (`src/core/settings.js`):** Automatically saves and restores active preset, **Advanced Settings**, `customRedactTerms`, `handoffTemplate`, and split options in `localStorage` (`cge_ui_settings_v1`), with a **Reset Defaults** / **Reset Default** button inside Advanced Settings.
+- **Handoff Instruction Templates (`src/core/markdown.js`):** Added 5 bilingual (`ID`/`EN`) preamble templates selectable via dropdown: `General Handoff`, `Continue Coding`, `Debug / Audit`, `Write Docs`, and `Executive Summary`.
+- **Auto-Split Multi-Part / Chunking (`src/core/chunker.js`):** Fence-safe Markdown splitter (never breaks inside open code blocks) with per-part `[Part i/N]` / `[Bagian i/N]` upload banners, optional **Pinned Status Card** on `Part 2..N`, clickable `[Part i/N]` preview tabs with 1-click copy, and automatic `.zip` download via the existing `buildZipBlob` writer.
+- **Release Readiness (`docs/RELEASE_NOTES_v0.8.2.md`):** Verified Tampermonkey auto-update URLs (`@updateURL` / `@downloadURL`) and added copy-pasteable GitHub Release notes for tagging `v0.8.2`.
+
 ## v0.8.2 — Geometric ~2× 5-Tier Ladder, Refined Preset Names & Status Card Version Sort
 - Renamed the 5 preset labels for clearer hierarchy: `Full`, `Deep`, `Balanced`, `Compact`, and `Brief` (retaining internal keys for compatibility).
 - Re-proportioned the 5-tier ladder to an even ~2× geometric curve (`recentFullTurns`: `Deep` 36 with all code, `Balanced` 18 with all code, `Compact` 8 with 2 recent code blocks, `Brief` 4 with `roleMode: "both"` so the latest 2 User+Assistant exchanges stay intact for reliable AI handoff comprehension).

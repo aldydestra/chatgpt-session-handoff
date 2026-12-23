@@ -8,10 +8,12 @@ import {
 } from "./core/api.js";
 import { extractActiveMessages } from "./core/branch.js";
 import { buildMarkdown } from "./core/markdown.js";
+import { splitMarkdownIntoParts } from "./core/chunker.js";
+import { loadSettings, saveSettings, clearSettings } from "./core/settings.js";
 import { getDict } from "./core/i18n.js";
 import { createRateLimitedFetcher } from "./core/rate-limiter.js";
 import { createCheckpointStore } from "./core/checkpoint.js";
-import { createBatchZipWriter } from "./exporters/batch-zip.js";
+import { createBatchZipWriter, buildZipBlob } from "./exporters/batch-zip.js";
 import { isFolderStreamSupported, createFolderStreamWriter } from "./exporters/folder-stream.js";
 import { sanitizeFilename, formatNumber, downloadFile } from "./core/utils.js";
 import { createExporterModal } from "./ui/modal-shadow.js";
@@ -32,10 +34,23 @@ export async function runExporter() {
   const headers = createHeaders();
   const checkpoint = createCheckpointStore();
 
-  // Default ke preset Balanced Handoff agar pengaturan filter langsung siap dipakai kedua tab
-  modal.applyPreset("balanced");
+  // Muat pengaturan tersimpan (localStorage) atau fallback ke preset Balanced
+  let activePresetId = "balanced";
+  const savedSettings = loadSettings();
+  if (savedSettings) {
+    modal.applyPreset("balanced");
+    modal.applySettings(savedSettings);
+    activePresetId = savedSettings.activePreset ?? null;
+  } else {
+    modal.applyPreset("balanced");
+  }
   modal.syncConditionalUI();
   modal.setBulkStatus(t().bulkIdle);
+
+  function persistCurrentSettings(presetOverride) {
+    if (presetOverride !== undefined) activePresetId = presetOverride;
+    saveSettings({ ...modal.readOptions(), activePreset: activePresetId });
+  }
 
   els.langBtns.forEach((btn) => {
     btn.addEventListener("click", () => {
@@ -431,11 +446,69 @@ export async function runExporter() {
   const meta = { title, dateStr };
   const fname = `${sanitizeFilename(title)}_${cid.slice(0, 8)}`;
 
+  let activePartIndex = 0;
+  let lastSplitResult = null;
+
+  function computeSingleExport(opts) {
+    const filtered = buildMarkdown(meta, allMessages, opts, true);
+    const split = opts.splitEnabled
+      ? splitMarkdownIntoParts(filtered.md, {
+          maxChars: opts.splitMaxChars,
+          title,
+          lang: modal.getLang(),
+          pinStatus: opts.splitPinStatus,
+          statusCard: filtered.statusCardMd,
+          baseName: fname,
+        })
+      : {
+          isSplit: false,
+          totalParts: 1,
+          totalChars: filtered.md.length,
+          parts: [
+            {
+              index: 1,
+              total: 1,
+              content: filtered.md,
+              chars: filtered.md.length,
+              tokens: filtered.estTokens,
+              filename: `${fname}.md`,
+            },
+          ],
+        };
+    lastSplitResult = split;
+    if (activePartIndex >= split.parts.length) activePartIndex = 0;
+    return { filtered, split };
+  }
+
+  function renderPartTabs(split) {
+    if (!split || !split.isSplit) {
+      els.partTabs.classList.remove("visible");
+      els.partTabs.innerHTML = "";
+      return;
+    }
+    const isEn = modal.getLang() === "en";
+    els.partTabs.innerHTML = "";
+    split.parts.forEach((part, idx) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "part-tab-btn" + (idx === activePartIndex ? " active" : "");
+      btn.textContent = isEn ? `Part ${part.index}/${part.total}` : `Bagian ${part.index}/${part.total}`;
+      btn.title = `${formatNumber(part.chars)} chars · ~${formatNumber(part.tokens)} tok`;
+      btn.addEventListener("click", () => {
+        activePartIndex = idx;
+        renderPartTabs(split);
+        els.preview.value = part.content;
+      });
+      els.partTabs.appendChild(btn);
+    });
+    els.partTabs.classList.add("visible");
+  }
+
   function refreshStats() {
     modal.syncConditionalUI();
     const opts = modal.readOptions();
     const raw = buildMarkdown(meta, allMessages, opts, false);
-    const filtered = buildMarkdown(meta, allMessages, opts, true);
+    const { filtered, split } = computeSingleExport(opts);
 
     let line1 = t().statLine(
       filtered.count,
@@ -448,22 +521,31 @@ export async function runExporter() {
       const pctSaved = Math.round(((raw.md.length - filtered.md.length) / raw.md.length) * 100);
       line1 += t().statSaved(pctSaved, formatNumber(raw.estTokens));
     }
+    if (split.isSplit) {
+      line1 += t().statSplitParts(split.totalParts);
+    }
 
     const isEn = modal.getLang() === "en";
     const tags = [];
     if (filtered.genUiRemovedChars) tags.push(isEn ? `GenUI -${formatNumber(filtered.genUiRemovedChars)} chars` : `GenUI -${formatNumber(filtered.genUiRemovedChars)} kar`);
     if (filtered.skippedNarration) tags.push(isEn ? `${filtered.skippedNarration} narration skipped` : `${filtered.skippedNarration} narasi dilewati`);
-    if (filtered.pinnedStatusActive) tags.push(isEn ? "status card" : "status card");
+    if (filtered.pinnedStatusActive) tags.push("status card");
     if (filtered.earlyDigestCount) tags.push(isEn ? `${filtered.earlyDigestCount} digest + ${filtered.recentFullCount} full` : `${filtered.earlyDigestCount} ringkas + ${filtered.recentFullCount} utuh`);
     if (filtered.removedCode) tags.push(isEn ? `${filtered.removedCode} code stripped` : `${filtered.removedCode} kode dihapus`);
     if (filtered.truncatedCode) tags.push(isEn ? `${filtered.truncatedCode} code truncated` : `${filtered.truncatedCode} kode dipangkas`);
     if (filtered.trimmedMsgs) tags.push(isEn ? `${filtered.trimmedMsgs} msgs trimmed` : `${filtered.trimmedMsgs} pesan dipotong`);
     if (filtered.redactedCount) tags.push(isEn ? `${filtered.redactedCount} redacted` : `${filtered.redactedCount} disensor`);
 
-    els.stats.textContent = tags.length ? `${line1}\nFilter: ${tags.join(" · ")}` : line1;
+    els.stats.textContent = tags.length ? `${line1}
+Filter: ${tags.join(" · ")}` : line1;
+
+    els.dlMdBtn.textContent = split.isSplit
+      ? t().btnDownloadZipParts(split.totalParts)
+      : t().btnDownloadMd;
 
     if (els.previewWrap.classList.contains("visible")) {
-      els.preview.value = filtered.md;
+      renderPartTabs(split);
+      els.preview.value = split.parts[activePartIndex]?.content || filtered.md;
     }
   }
 
@@ -475,12 +557,14 @@ export async function runExporter() {
   els.presetBtns.forEach((btn) => {
     btn.addEventListener("click", () => {
       modal.applyPreset(btn.dataset.preset);
+      persistCurrentSettings(btn.dataset.preset);
       refreshStats();
     });
   });
 
   [
     els.handoff,
+    els.handoffTemplate,
     els.redact,
     els.customRedact,
     els.pinnedStatus,
@@ -501,13 +585,47 @@ export async function runExporter() {
     els.trimChars,
     els.trimMode,
     els.trimAssistantOnly,
+    els.splitEnabled,
+    els.splitMaxChars,
+    els.splitPinStatus,
   ].forEach((el) => {
+    const isMetaOnly =
+      el === els.handoffTemplate ||
+      el === els.customRedact ||
+      el === els.splitEnabled ||
+      el === els.splitMaxChars ||
+      el === els.splitPinStatus ||
+      el === els.redact;
     const onManualChange = () => {
-      modal.setActivePreset(null);
+      if (!isMetaOnly) {
+        modal.setActivePreset(null);
+        persistCurrentSettings(null);
+      } else {
+        persistCurrentSettings(activePresetId);
+      }
       refreshStats();
     };
     el.addEventListener("change", onManualChange);
     el.addEventListener("input", onManualChange);
+  });
+
+  els.resetSettingsBtn.addEventListener("click", () => {
+    clearSettings();
+    activePresetId = "balanced";
+    modal.applyPreset("balanced");
+    els.redact.checked = false;
+    els.customRedact.value = "";
+    els.handoffTemplate.value = "general";
+    els.splitEnabled.checked = false;
+    els.splitMaxChars.value = "60000";
+    els.splitPinStatus.checked = true;
+    activePartIndex = 0;
+    refreshStats();
+    const prev = els.resetSettingsBtn.textContent;
+    els.resetSettingsBtn.textContent = t().settingsResetDone;
+    setTimeout(() => {
+      els.resetSettingsBtn.textContent = prev || t().btnResetSettings;
+    }, 1500);
   });
 
   els.previewBtn.addEventListener("click", () => {
@@ -515,17 +633,23 @@ export async function runExporter() {
     els.previewWrap.classList.toggle("visible", isHidden);
     els.previewBtn.textContent = isHidden ? t().btnClosePreview : t().btnPreview;
     if (isHidden) {
-      els.preview.value = buildMarkdown(meta, allMessages, modal.readOptions(), true).md;
+      const { filtered, split } = computeSingleExport(modal.readOptions());
+      renderPartTabs(split);
+      els.preview.value = split.parts[activePartIndex]?.content || filtered.md;
     }
   });
 
   els.copyBtn.addEventListener("click", async () => {
-    const { md } = buildMarkdown(meta, allMessages, modal.readOptions(), true);
+    const { filtered, split } = computeSingleExport(modal.readOptions());
+    const textToCopy =
+      split.isSplit && els.previewWrap.classList.contains("visible")
+        ? split.parts[activePartIndex]?.content || filtered.md
+        : filtered.md;
     try {
-      await navigator.clipboard.writeText(md);
+      await navigator.clipboard.writeText(textToCopy);
     } catch {
       const ta = document.createElement("textarea");
-      ta.value = md;
+      ta.value = textToCopy;
       document.body.appendChild(ta);
       ta.select();
       document.execCommand("copy");
@@ -540,8 +664,24 @@ export async function runExporter() {
   });
 
   els.dlMdBtn.addEventListener("click", () => {
-    const { md } = buildMarkdown(meta, allMessages, modal.readOptions(), true);
-    downloadFile(md, `${fname}.md`, "text/markdown;charset=utf-8");
+    const { filtered, split } = computeSingleExport(modal.readOptions());
+    if (split.isSplit) {
+      const entries = split.parts.map((part) => ({
+        path: part.filename,
+        data: part.content,
+      }));
+      const zipBlob = buildZipBlob(entries);
+      const url = URL.createObjectURL(zipBlob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `${fname}_${split.totalParts}-parts.zip`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 4000);
+    } else {
+      downloadFile(filtered.md, `${fname}.md`, "text/markdown;charset=utf-8");
+    }
   });
 
   els.dlJsonBtn.addEventListener("click", () => {

@@ -558,3 +558,76 @@ test("buildPinnedStatusCard sorts versions descending within each prefix group (
   assert.ok(m, "Versions / Hashes row should exist");
   assert.equal(m[1], "RC13.29 · RC13.28 · RC13.25 · RC13.24 · v1.0.0");
 });
+
+import { loadSettings, saveSettings, clearSettings } from "../src/core/settings.js";
+import { splitMarkdownIntoParts } from "../src/core/chunker.js";
+import { HANDOFF_TEMPLATES, buildHandoffPreamble } from "../src/core/markdown.js";
+
+test("settings persistence: save/load/clear round-trip and invalid JSON fallback", () => {
+  const map = new Map();
+  const mockStorage = {
+    getItem: (k) => (map.has(k) ? map.get(k) : null),
+    setItem: (k, v) => map.set(k, String(v)),
+    removeItem: (k) => map.delete(k),
+  };
+
+  assert.equal(loadSettings(mockStorage), null);
+  assert.equal(
+    saveSettings({ activePreset: "compact", handoffTemplate: "continue_coding", splitEnabled: true }, mockStorage),
+    true
+  );
+  const loaded = loadSettings(mockStorage);
+  assert.equal(loaded.activePreset, "compact");
+  assert.equal(loaded.handoffTemplate, "continue_coding");
+  assert.equal(loaded.splitEnabled, true);
+
+  // Corrupt JSON returns null gracefully
+  map.set("cge_ui_settings_v1", "{bad json");
+  assert.equal(loadSettings(mockStorage), null);
+
+  assert.equal(clearSettings(mockStorage), true);
+  assert.equal(loadSettings(mockStorage), null);
+});
+
+test("handoff templates: all 5 templates generate distinct ID & EN preambles", () => {
+  assert.equal(HANDOFF_TEMPLATES.length, 5);
+  const enOutputs = new Set(HANDOFF_TEMPLATES.map((tpl) => buildHandoffPreamble(tpl, { isEn: true, hasFilters: true })));
+  const idOutputs = new Set(HANDOFF_TEMPLATES.map((tpl) => buildHandoffPreamble(tpl, { isEn: false, hasFilters: true })));
+  assert.equal(enOutputs.size, 5);
+  assert.equal(idOutputs.size, 5);
+  assert.ok(buildHandoffPreamble("continue_coding", { isEn: true }).includes("Continue coding"));
+  assert.ok(buildHandoffPreamble("debug_audit", { isEn: false }).includes("debugger/reviewer"));
+});
+
+test("chunker: no split under threshold, clean fence-safe multi-part split with pinned status card", () => {
+  const shortMd = "# Short\n\nHello world.";
+  const single = splitMarkdownIntoParts(shortMd, { maxChars: 10000, title: "Short Chat" });
+  assert.equal(single.isSplit, false);
+  assert.equal(single.totalParts, 1);
+
+  const codeBlock = "```js\n" + "const line = 1;\n".repeat(120) + "```";
+  const bigSection = (n) => `### Turn ${n}\n\n` + "Penjelasan konteks penting. ".repeat(45) + "\n";
+  const longMd = [bigSection(1), codeBlock, bigSection(2), bigSection(3), bigSection(4)].join("\n\n");
+  const statusCard = "## Status Checkpoint Utama\n\n- **Versi:** v0.9.0";
+
+  const res = splitMarkdownIntoParts(longMd, {
+    maxChars: 2600,
+    title: "Long Session",
+    lang: "id",
+    pinStatus: true,
+    statusCard,
+    baseName: "long_chat",
+  });
+
+  assert.equal(res.isSplit, true);
+  assert.ok(res.totalParts >= 2);
+  assert.ok(res.parts[0].content.includes("[Bagian 1/"));
+  assert.ok(res.parts[res.parts.length - 1].content.includes("Bagian terakhir"));
+  // Status card pinned on Part 2..N
+  assert.ok(res.parts[1].content.includes("## Status Checkpoint Utama"));
+  // Verify the code block was NOT sliced across parts
+  const partWithCode = res.parts.find((p) => p.content.includes("```js"));
+  assert.ok(partWithCode, "code block start must exist");
+  const fenceCount = (partWithCode.content.match(/```/g) || []).length;
+  assert.equal(fenceCount % 2, 0, "code fences inside each chunk must stay balanced");
+});

@@ -13,6 +13,7 @@ const RAW_USERSCRIPT_URL =
 
 const MODULE_ORDER = [
   "src/core/utils.js",
+  "src/core/settings.js",
   "src/core/i18n.js",
   "src/core/branch.js",
   "src/core/code-filter.js",
@@ -20,6 +21,7 @@ const MODULE_ORDER = [
   "src/core/context-optimizer.js",
   "src/core/redactor.js",
   "src/core/markdown.js",
+  "src/core/chunker.js",
   "src/core/rate-limiter.js",
   "src/core/checkpoint.js",
   "src/core/api.js",

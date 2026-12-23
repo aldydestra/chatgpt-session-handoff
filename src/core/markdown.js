@@ -10,6 +10,70 @@ import {
 } from "./context-optimizer.js";
 import { estimateTokens, formatNumber } from "./utils.js";
 
+export const HANDOFF_TEMPLATES = [
+  "general",
+  "continue_coding",
+  "debug_audit",
+  "write_docs",
+  "exec_summary",
+];
+
+export function buildHandoffPreamble(templateId, { isEn = false, trimmedMsgs = 0, hasFilters = false } = {}) {
+  const tpl = HANDOFF_TEMPLATES.includes(templateId) ? templateId : "general";
+
+  const enBodies = {
+    general: trimmedMsgs > 0
+      ? "Use it as primary context. Earlier turns are condensed into key conclusions; some long recent turns were trimmed to fit the manual limit. Do not repeat the whole transcript—briefly confirm you understand, then continue with the next instruction."
+      : "Use it as primary context. Earlier turns are condensed into key conclusions; the latest turns preserve full detail. Do not repeat the whole transcript—briefly confirm you understand, then continue with the next instruction.",
+    continue_coding:
+      "Continue coding from the exact latest state above. Preserve established architecture, file names, invariants, and test expectations. Do not rewrite untouched code—briefly confirm the active state, then implement or propose the next targeted change.",
+    debug_audit:
+      "Audit the transcript above as a debugger/reviewer. Focus on root causes, regressions, failing checks, and edge cases. Do not restate resolved history—briefly confirm the open issue(s), then present prioritized findings or a targeted fix.",
+    write_docs:
+      "Draft or update documentation strictly grounded in the facts, versions, and terminology above. Do not invent unverified claims or omit active constraints—briefly confirm scope and tone, then produce clean documentation.",
+    exec_summary:
+      "Provide a concise executive summary grounded in the transcript above: current status, key decisions made, trade-offs, open blockers, and immediate next actions. Skip low-level transcript chatter.",
+  };
+
+  const idBodies = {
+    general: trimmedMsgs > 0
+      ? "Gunakan isi di bawah sebagai konteks utama. Konteks awal diringkas menjadi inti kesimpulan, sementara sebagian turn terbaru yang sangat panjang dipotong sesuai batas manual. Jangan mengulang seluruh isi—konfirmasi singkat bahwa konteks sudah dipahami, lalu lanjutkan sesuai instruksi berikutnya."
+      : "Gunakan isi di bawah sebagai konteks utama. Konteks awal diringkas menjadi inti kesimpulan, sementara beberapa turn terbaru dijaga detail penuh. Jangan mengulang seluruh isi—konfirmasi singkat bahwa konteks sudah dipahami, lalu lanjutkan sesuai instruksi berikutnya.",
+    continue_coding:
+      "Lanjutkan pengembangan kode dari status terbaru di atas. Jaga arsitektur, nama file, batasan (invariants), dan ekspektasi tes yang sudah disepakati. Jangan menulis ulang bagian yang tidak perlu diubah—konfirmasi singkat status aktif, lalu berikan perubahan atau patch berikutnya.",
+    debug_audit:
+      "Audit transkrip di atas sebagai debugger/reviewer. Fokus pada akar masalah, regresi, tes yang gagal, dan kasus tepi (edge cases). Jangan mengulang riwayat yang sudah selesai—konfirmasi singkat masalah terbuka, lalu sajikan temuan berprioritas atau perbaikan terarah.",
+    write_docs:
+      "Susun atau perbarui dokumentasi berdasarkan fakta, versi, dan istilah yang tertera di atas. Jangan mengarang klaim yang belum terverifikasi atau menghilangkan batasan penting—konfirmasi singkat ruang lingkup, lalu tulis dokumentasi yang rapi.",
+    exec_summary:
+      "Berikan ringkasan eksekutif singkat berdasarkan transkrip di atas: status terkini, keputusan utama, trade-off, blocker yang masih terbuka, dan langkah tindak lanjut berikutnya.",
+  };
+
+  const lines = isEn
+    ? [
+        "Below is the previous conversation history being continued in a new session due to a context limit.",
+        enBodies[tpl],
+        ...(hasFilters
+          ? ["Note: markup, older turns, code blocks, or sensitive tokens were intentionally filtered/redacted."]
+          : []),
+        "",
+        "---",
+        "",
+      ]
+    : [
+        "Berikut adalah riwayat percakapan sebelumnya yang dilanjutkan ke sesi baru karena batas limit tercapai.",
+        idBodies[tpl],
+        ...(hasFilters
+          ? ["Catatan: sebagian markup UI, konteks awal, blok kode, atau data sensitif telah diringkas/disensor sengaja demi efisiensi token & menjaga privasi."]
+          : []),
+        "",
+        "---",
+        "",
+      ];
+
+  return lines.join("\n");
+}
+
 function parseNonNegInt(val, fallback) {
   const n = parseInt(val, 10);
   return Number.isNaN(n) ? fallback : Math.max(0, n);
@@ -222,31 +286,11 @@ export function buildMarkdown(meta, allMessages, options = {}, applyFilters = tr
   }
 
   const handoff = options?.handoff
-    ? isEn
-      ? [
-          "Below is the previous conversation history being continued in a new session due to a context limit.",
-          trimmedMsgs > 0
-            ? "Use it as primary context. Earlier turns are condensed into key conclusions; some long recent turns were trimmed to fit the manual limit. Do not repeat the whole transcript—briefly confirm you understand, then continue with the next instruction."
-            : "Use it as primary context. Earlier turns are condensed into key conclusions; the latest turns preserve full detail. Do not repeat the whole transcript—briefly confirm you understand, then continue with the next instruction.",
-          ...(filterNotes.length
-            ? ["Note: markup, older turns, code blocks, or sensitive tokens were intentionally filtered/redacted."]
-            : []),
-          "",
-          "---",
-          "",
-        ].join("\n")
-      : [
-          "Berikut adalah riwayat percakapan sebelumnya yang dilanjutkan ke sesi baru karena batas limit tercapai.",
-          trimmedMsgs > 0
-            ? "Gunakan isi di bawah sebagai konteks utama. Konteks awal diringkas menjadi inti kesimpulan, sementara sebagian turn terbaru yang sangat panjang dipotong sesuai batas manual. Jangan mengulang seluruh isi—konfirmasi singkat bahwa konteks sudah dipahami, lalu lanjutkan sesuai instruksi berikutnya."
-            : "Gunakan isi di bawah sebagai konteks utama. Konteks awal diringkas menjadi inti kesimpulan, sementara beberapa turn terbaru dijaga detail penuh. Jangan mengulang seluruh isi—konfirmasi singkat bahwa konteks sudah dipahami, lalu lanjutkan sesuai instruksi berikutnya.",
-          ...(filterNotes.length
-            ? ["Catatan: sebagian markup UI, konteks awal, blok kode, atau data sensitif telah diringkas/disensor sengaja demi efisiensi token & menjaga privasi."]
-            : []),
-          "",
-          "---",
-          "",
-        ].join("\n")
+    ? buildHandoffPreamble(options?.handoffTemplate, {
+        isEn,
+        trimmedMsgs,
+        hasFilters: filterNotes.length > 0,
+      })
     : "";
 
   const header = [
@@ -305,6 +349,7 @@ export function buildMarkdown(meta, allMessages, options = {}, applyFilters = tr
     recentFullCount: recentTurns.length,
     pinnedStatusActive: Boolean(pinnedCardMd),
     pinnedStatusCount,
+    statusCardMd: pinnedCardMd,
     genUiRemovedChars,
     skippedNarration: merged.skippedNarration,
     removedCode,

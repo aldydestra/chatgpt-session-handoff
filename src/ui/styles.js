@@ -684,4 +684,58 @@ button:disabled {
 .preset-btn {
   min-width: 96px;
 }
+
+.part-tabs {
+  display: none;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.part-tabs.visible {
+  display: flex;
+}
+
+.part-tab-btn {
+  padding: 4px 9px;
+  border-radius: 6px;
+  border: 1px solid #334155;
+  background: #0f172a;
+  color: #cbd5e1;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.part-tab-btn:hover {
+  border-color: #60a5fa;
+  color: #f8fafc;
+}
+
+.part-tab-btn.active {
+  background: #1d4ed8;
+  border-color: #3b82f6;
+  color: #ffffff;
+}
+
+.adv-footer-row {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 6px;
+}
+
+.btn-xs {
+  padding: 4px 9px;
+  font-size: 11px;
+  border-radius: 6px;
+}
+
+.split-options {
+  display: none;
+  margin-top: 8px;
+}
+
+.split-options.visible {
+  display: block;
+}
 `;

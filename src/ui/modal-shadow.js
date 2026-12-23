@@ -28,7 +28,7 @@ export function createExporterModal() {
         <div class="header">
           <div class="title-wrap">
             <h2 id="cge-title">ChatGPT Session Handoff</h2>
-            <span class="badge">v0.8.2 · Shadow DOM</span>
+            <span class="badge">v0.9.0 · Shadow DOM</span>
           </div>
           <div class="header-actions">
             <div class="lang-toggle" role="group" aria-label="Language">
@@ -61,6 +61,16 @@ export function createExporterModal() {
                 <input type="checkbox" id="cge-handoff" checked />
                 <span data-i18n="labelHandoff"></span>
               </label>
+              <div class="sub-row visible" id="cge-handoff-template-wrap">
+                <span data-i18n="labelHandoffTemplate"></span>
+                <select id="cge-handoff-template" style="width:auto;min-width:190px">
+                  <option value="general" data-i18n="tplGeneral"></option>
+                  <option value="continue_coding" data-i18n="tplContinueCoding"></option>
+                  <option value="debug_audit" data-i18n="tplDebugAudit"></option>
+                  <option value="write_docs" data-i18n="tplWriteDocs"></option>
+                  <option value="exec_summary" data-i18n="tplExecSummary"></option>
+                </select>
+              </div>
               <label class="check-label">
                 <input type="checkbox" id="cge-redact" />
                 <span data-i18n="labelRedact"></span>
@@ -174,8 +184,28 @@ export function createExporterModal() {
                 </div>
 
                 <div class="card-section">
+                  <label class="check-label section-title">
+                    <input type="checkbox" id="cge-split-enabled" />
+                    <span data-i18n="sectionSplit"></span>
+                  </label>
+                  <div class="split-options" id="cge-split-options">
+                    <label class="row">
+                      <span data-i18n="labelSplitMaxChars"></span>
+                      <input type="number" id="cge-split-max-chars" min="5000" step="5000" value="60000" />
+                    </label>
+                    <label class="check-label">
+                      <input type="checkbox" id="cge-split-pin-status" checked />
+                      <span data-i18n="labelSplitPinStatus"></span>
+                    </label>
+                  </div>
+                </div>
+
+                <div class="card-section">
                   <div class="section-label" data-i18n="labelCustomRedact"></div>
                   <textarea class="manual-ta" id="cge-custom-redact" style="height:48px;margin-top:0"></textarea>
+                </div>
+                <div class="adv-footer-row">
+                  <button type="button" class="btn btn-ghost btn-xs" id="cge-reset-settings" data-i18n="btnResetSettings"></button>
                 </div>
               </div>
             </details>
@@ -188,6 +218,7 @@ export function createExporterModal() {
             </div>
 
             <div class="preview-wrap" id="cge-preview-wrap">
+              <div class="part-tabs" id="cge-part-tabs"></div>
               <textarea class="preview-ta" id="cge-preview" readonly></textarea>
             </div>
           </div>
@@ -296,8 +327,16 @@ export function createExporterModal() {
     stats: $("#cge-stats"),
     presetBtns: Array.from(shadow.querySelectorAll(".preset-btn")),
     handoff: $("#cge-handoff"),
+    handoffTemplateWrap: $("#cge-handoff-template-wrap"),
+    handoffTemplate: $("#cge-handoff-template"),
     redact: $("#cge-redact"),
     customRedact: $("#cge-custom-redact"),
+    splitEnabled: $("#cge-split-enabled"),
+    splitOptions: $("#cge-split-options"),
+    splitMaxChars: $("#cge-split-max-chars"),
+    splitPinStatus: $("#cge-split-pin-status"),
+    resetSettingsBtn: $("#cge-reset-settings"),
+    partTabs: $("#cge-part-tabs"),
     pinnedStatus: $("#cge-pinned-status"),
     digestEarlier: $("#cge-digest-earlier"),
     twoZoneWrap: $("#cge-twozone-wrap"),
@@ -401,6 +440,10 @@ export function createExporterModal() {
     return {
       lang: currentLang,
       handoff: els.handoff.checked,
+      handoffTemplate: els.handoffTemplate.value,
+      splitEnabled: els.splitEnabled.checked,
+      splitMaxChars: els.splitMaxChars.value,
+      splitPinStatus: els.splitPinStatus.checked,
       redactEnabled: els.redact.checked,
       customRedactTerms: els.customRedact.value,
       pinnedStatus: els.pinnedStatus.checked,
@@ -455,6 +498,40 @@ export function createExporterModal() {
     });
   }
 
+  function applySettings(saved) {
+    if (!saved || typeof saved !== "object") return false;
+    if (saved.activePreset && PRESETS[saved.activePreset]) {
+      applyPreset(saved.activePreset);
+    }
+    if (typeof saved.handoff === "boolean") els.handoff.checked = saved.handoff;
+    if (typeof saved.handoffTemplate === "string") els.handoffTemplate.value = saved.handoffTemplate;
+    if (typeof saved.redactEnabled === "boolean") els.redact.checked = saved.redactEnabled;
+    if (typeof saved.customRedactTerms === "string") els.customRedact.value = saved.customRedactTerms;
+    if (typeof saved.pinnedStatus === "boolean") els.pinnedStatus.checked = saved.pinnedStatus;
+    if (typeof saved.digestEarlier === "boolean") els.digestEarlier.checked = saved.digestEarlier;
+    if (saved.recentFullTurns !== undefined && saved.recentFullTurns !== "") els.recentFull.value = String(saved.recentFullTurns);
+    if (saved.digestMaxChars !== undefined && saved.digestMaxChars !== "") els.digestChars.value = String(saved.digestMaxChars);
+    if (typeof saved.roleMode === "string") els.roleMode.value = saved.roleMode;
+    if (typeof saved.stripGenUi === "boolean") els.stripGenUi.checked = saved.stripGenUi;
+    if (typeof saved.collapseSandbox === "boolean") els.collapseSandbox.checked = saved.collapseSandbox;
+    if (typeof saved.mergeAssistant === "boolean") els.mergeAssistant.checked = saved.mergeAssistant;
+    if (typeof saved.skipNarration === "boolean") els.skipNarration.checked = saved.skipNarration;
+    if (saved.protectLastAssistant !== undefined && saved.protectLastAssistant !== "") els.protectLast.value = String(saved.protectLastAssistant);
+    if (typeof saved.lastN === "string") els.lastN.value = saved.lastN;
+    if (typeof saved.codeMode === "string") els.codeMode.value = saved.codeMode;
+    if (saved.codeRecent !== undefined && saved.codeRecent !== "") els.codeRecent.value = String(saved.codeRecent);
+    if (saved.codeLines !== undefined && saved.codeLines !== "") els.codeLines.value = String(saved.codeLines);
+    if (typeof saved.trimEnabled === "boolean") els.trimEnabled.checked = saved.trimEnabled;
+    if (saved.trimChars !== undefined && saved.trimChars !== "") els.trimChars.value = String(saved.trimChars);
+    if (typeof saved.trimMode === "string") els.trimMode.value = saved.trimMode;
+    if (typeof saved.trimAssistantOnly === "boolean") els.trimAssistantOnly.checked = saved.trimAssistantOnly;
+    if (typeof saved.splitEnabled === "boolean") els.splitEnabled.checked = saved.splitEnabled;
+    if (saved.splitMaxChars !== undefined && saved.splitMaxChars !== "") els.splitMaxChars.value = String(saved.splitMaxChars);
+    if (typeof saved.splitPinStatus === "boolean") els.splitPinStatus.checked = saved.splitPinStatus;
+    setActivePreset(saved.activePreset && PRESETS[saved.activePreset] ? saved.activePreset : null);
+    return true;
+  }
+
   function syncConditionalUI() {
     const cm = els.codeMode.value;
     els.codeRecentWrap.classList.toggle("visible", cm === "recent");
@@ -463,6 +540,8 @@ export function createExporterModal() {
     els.twoZoneWrap.classList.toggle("visible", els.digestEarlier.checked);
     els.digestCharsWrap.classList.toggle("visible", els.digestEarlier.checked);
     els.batchSizeWrap.classList.toggle("visible", els.bulkTarget.value === "zip");
+    els.handoffTemplateWrap.classList.toggle("visible", els.handoff.checked);
+    els.splitOptions.classList.toggle("visible", els.splitEnabled.checked);
   }
 
   function setStatus(text, kind = "default") {
@@ -483,6 +562,7 @@ export function createExporterModal() {
     getLang: () => currentLang,
     readOptions,
     applyPreset,
+    applySettings,
     setActivePreset,
     syncConditionalUI,
     setStatus,

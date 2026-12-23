@@ -1,4 +1,4 @@
-// ── ChatGPT Session Handoff v0.8.2 (Context Exporter + Selective Bulk) ──
+// ── ChatGPT Session Handoff v0.9.0 (Context Exporter + Selective Bulk) ──
 // Modular build: Two-Zone Handoff, GenUI/JSX Cleanup, 5-Tier Presets,
 //                Simple/Advanced Shadow DOM UI, ID/EN Toggle, Redactor,
 //                Selective Picker, Adaptive 429 Limiter, Resume Checkpoint,
@@ -162,6 +162,58 @@
     setTimeout(() => URL.revokeObjectURL(url), 3000);
   }
 
+  // ── src/core/settings.js ──
+  const SETTINGS_STORAGE_KEY = "cge_ui_settings_v1";
+  function loadSettings(storage) {
+    try {
+      const store =
+        storage !== undefined
+          ? storage
+          : typeof localStorage !== "undefined"
+            ? localStorage
+            : null;
+      if (!store) return null;
+      const raw = store.getItem(SETTINGS_STORAGE_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+        ? parsed
+        : null;
+    } catch {
+      return null;
+    }
+  }
+  function saveSettings(settings, storage) {
+    try {
+      const store =
+        storage !== undefined
+          ? storage
+          : typeof localStorage !== "undefined"
+            ? localStorage
+            : null;
+      if (!store || !settings || typeof settings !== "object") return false;
+      store.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(settings));
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  function clearSettings(storage) {
+    try {
+      const store =
+        storage !== undefined
+          ? storage
+          : typeof localStorage !== "undefined"
+            ? localStorage
+            : null;
+      if (!store) return false;
+      store.removeItem(SETTINGS_STORAGE_KEY);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   // ── src/core/i18n.js ──
   const LANG_STORAGE_KEY = "cge_ui_lang";
   const MESSAGES = {
@@ -174,6 +226,12 @@
       statusDownloadingConvo: (shortId) => `Mengunduh percakapan ${shortId}...`,
       statusNotChatUrl: "URL bukan halaman percakapan (/c/<id>). Gunakan tab Selective Bulk untuk memilih banyak chat sekaligus.",
       labelHandoff: "Sertakan instruksi pengantar konteks sesi baru",
+      labelHandoffTemplate: "Template pengantar:",
+      tplGeneral: "Handoff Umum",
+      tplContinueCoding: "Lanjutkan Coding",
+      tplDebugAudit: "Debug / Audit",
+      tplWriteDocs: "Tulis Dokumentasi",
+      tplExecSummary: "Ringkasan Eksekutif",
       labelRedact: "Sensor API Key, Token & Email (Redactor)",
       advancedSummary: "Pengaturan Lanjutan (Advanced)",
       sectionTwoZone: "Handoff Dua Zona (Inti Awal + Detail Terbaru)",
@@ -206,7 +264,14 @@
       trimHead: "Simpan awal saja",
       trimDrop: "Hapus seluruh isi (placeholder)",
       labelTrimAssistantOnly: "Terapkan hanya ke pesan Assistant (lindungi prompt User)",
-      labelCustomRedact: "Kata/pola kustom untuk disensor (pisah koma/baris baru):",
+      sectionSplit: "Auto-Split Multi-Part (Chunking)",
+      labelSplitMaxChars: "Batas karakter per bagian:",
+      labelSplitPinStatus: "Sematkan Status Card di setiap bagian (Part 2..N)",
+      btnResetSettings: "Reset Default",
+      settingsResetDone: "Pengaturan direset",
+      btnDownloadZipParts: (n) => `Download ZIP (${n} bagian)`,
+      statSplitParts: (n) => ` · ${n} bagian`,
+          labelCustomRedact: "Kata/pola kustom untuk disensor (pisah koma/baris baru):",
       customRedactPlaceholder: "Contoh: nama-klien, domain-internal.local",
       btnCopy: "Copy Markdown",
       btnCopied: "Tersalin!",
@@ -258,6 +323,12 @@
       statusDownloadingConvo: (shortId) => `Downloading conversation ${shortId}...`,
       statusNotChatUrl: "Not a conversation URL (/c/<id>). Use the Selective Bulk tab to export multiple chats.",
       labelHandoff: "Include new-session handoff instructions",
+      labelHandoffTemplate: "Handoff template:",
+      tplGeneral: "General Handoff",
+      tplContinueCoding: "Continue Coding",
+      tplDebugAudit: "Debug / Audit",
+      tplWriteDocs: "Write Docs",
+      tplExecSummary: "Executive Summary",
       labelRedact: "Redact API Keys, Tokens & Emails",
       advancedSummary: "Advanced Settings",
       sectionTwoZone: "Two-Zone Handoff (Digest Earlier + Full Recent)",
@@ -290,7 +361,14 @@
       trimHead: "Keep head only",
       trimDrop: "Drop entire body (placeholder)",
       labelTrimAssistantOnly: "Apply to Assistant messages only (protect User prompts)",
-      labelCustomRedact: "Custom terms to redact (comma/newline separated):",
+      sectionSplit: "Auto-Split Multi-Part (Chunking)",
+      labelSplitMaxChars: "Max chars per part:",
+      labelSplitPinStatus: "Pin Status Card on every part (Part 2..N)",
+      btnResetSettings: "Reset Defaults",
+      settingsResetDone: "Defaults restored",
+      btnDownloadZipParts: (n) => `Download ZIP (${n} parts)`,
+      statSplitParts: (n) => ` · ${n} parts`,
+          labelCustomRedact: "Custom terms to redact (comma/newline separated):",
       customRedactPlaceholder: "Example: client-name, internal.local",
       btnCopy: "Copy Markdown",
       btnCopied: "Copied!",
@@ -1356,6 +1434,69 @@
   }
 
   // ── src/core/markdown.js ──
+  const HANDOFF_TEMPLATES = [
+    "general",
+    "continue_coding",
+    "debug_audit",
+    "write_docs",
+    "exec_summary",
+  ];
+  function buildHandoffPreamble(templateId, { isEn = false, trimmedMsgs = 0, hasFilters = false } = {}) {
+    const tpl = HANDOFF_TEMPLATES.includes(templateId) ? templateId : "general";
+
+    const enBodies = {
+      general: trimmedMsgs > 0
+        ? "Use it as primary context. Earlier turns are condensed into key conclusions; some long recent turns were trimmed to fit the manual limit. Do not repeat the whole transcript—briefly confirm you understand, then continue with the next instruction."
+        : "Use it as primary context. Earlier turns are condensed into key conclusions; the latest turns preserve full detail. Do not repeat the whole transcript—briefly confirm you understand, then continue with the next instruction.",
+      continue_coding:
+        "Continue coding from the exact latest state above. Preserve established architecture, file names, invariants, and test expectations. Do not rewrite untouched code—briefly confirm the active state, then implement or propose the next targeted change.",
+      debug_audit:
+        "Audit the transcript above as a debugger/reviewer. Focus on root causes, regressions, failing checks, and edge cases. Do not restate resolved history—briefly confirm the open issue(s), then present prioritized findings or a targeted fix.",
+      write_docs:
+        "Draft or update documentation strictly grounded in the facts, versions, and terminology above. Do not invent unverified claims or omit active constraints—briefly confirm scope and tone, then produce clean documentation.",
+      exec_summary:
+        "Provide a concise executive summary grounded in the transcript above: current status, key decisions made, trade-offs, open blockers, and immediate next actions. Skip low-level transcript chatter.",
+    };
+
+    const idBodies = {
+      general: trimmedMsgs > 0
+        ? "Gunakan isi di bawah sebagai konteks utama. Konteks awal diringkas menjadi inti kesimpulan, sementara sebagian turn terbaru yang sangat panjang dipotong sesuai batas manual. Jangan mengulang seluruh isi—konfirmasi singkat bahwa konteks sudah dipahami, lalu lanjutkan sesuai instruksi berikutnya."
+        : "Gunakan isi di bawah sebagai konteks utama. Konteks awal diringkas menjadi inti kesimpulan, sementara beberapa turn terbaru dijaga detail penuh. Jangan mengulang seluruh isi—konfirmasi singkat bahwa konteks sudah dipahami, lalu lanjutkan sesuai instruksi berikutnya.",
+      continue_coding:
+        "Lanjutkan pengembangan kode dari status terbaru di atas. Jaga arsitektur, nama file, batasan (invariants), dan ekspektasi tes yang sudah disepakati. Jangan menulis ulang bagian yang tidak perlu diubah—konfirmasi singkat status aktif, lalu berikan perubahan atau patch berikutnya.",
+      debug_audit:
+        "Audit transkrip di atas sebagai debugger/reviewer. Fokus pada akar masalah, regresi, tes yang gagal, dan kasus tepi (edge cases). Jangan mengulang riwayat yang sudah selesai—konfirmasi singkat masalah terbuka, lalu sajikan temuan berprioritas atau perbaikan terarah.",
+      write_docs:
+        "Susun atau perbarui dokumentasi berdasarkan fakta, versi, dan istilah yang tertera di atas. Jangan mengarang klaim yang belum terverifikasi atau menghilangkan batasan penting—konfirmasi singkat ruang lingkup, lalu tulis dokumentasi yang rapi.",
+      exec_summary:
+        "Berikan ringkasan eksekutif singkat berdasarkan transkrip di atas: status terkini, keputusan utama, trade-off, blocker yang masih terbuka, dan langkah tindak lanjut berikutnya.",
+    };
+
+    const lines = isEn
+      ? [
+          "Below is the previous conversation history being continued in a new session due to a context limit.",
+          enBodies[tpl],
+          ...(hasFilters
+            ? ["Note: markup, older turns, code blocks, or sensitive tokens were intentionally filtered/redacted."]
+            : []),
+          "",
+          "---",
+          "",
+        ]
+      : [
+          "Berikut adalah riwayat percakapan sebelumnya yang dilanjutkan ke sesi baru karena batas limit tercapai.",
+          idBodies[tpl],
+          ...(hasFilters
+            ? ["Catatan: sebagian markup UI, konteks awal, blok kode, atau data sensitif telah diringkas/disensor sengaja demi efisiensi token & menjaga privasi."]
+            : []),
+          "",
+          "---",
+          "",
+        ];
+
+    return lines.join("\n");
+  }
+
   function parseNonNegInt(val, fallback) {
     const n = parseInt(val, 10);
     return Number.isNaN(n) ? fallback : Math.max(0, n);
@@ -1567,31 +1708,11 @@
     }
 
     const handoff = options?.handoff
-      ? isEn
-        ? [
-            "Below is the previous conversation history being continued in a new session due to a context limit.",
-            trimmedMsgs > 0
-              ? "Use it as primary context. Earlier turns are condensed into key conclusions; some long recent turns were trimmed to fit the manual limit. Do not repeat the whole transcript—briefly confirm you understand, then continue with the next instruction."
-              : "Use it as primary context. Earlier turns are condensed into key conclusions; the latest turns preserve full detail. Do not repeat the whole transcript—briefly confirm you understand, then continue with the next instruction.",
-            ...(filterNotes.length
-              ? ["Note: markup, older turns, code blocks, or sensitive tokens were intentionally filtered/redacted."]
-              : []),
-            "",
-            "---",
-            "",
-          ].join("\n")
-        : [
-            "Berikut adalah riwayat percakapan sebelumnya yang dilanjutkan ke sesi baru karena batas limit tercapai.",
-            trimmedMsgs > 0
-              ? "Gunakan isi di bawah sebagai konteks utama. Konteks awal diringkas menjadi inti kesimpulan, sementara sebagian turn terbaru yang sangat panjang dipotong sesuai batas manual. Jangan mengulang seluruh isi—konfirmasi singkat bahwa konteks sudah dipahami, lalu lanjutkan sesuai instruksi berikutnya."
-              : "Gunakan isi di bawah sebagai konteks utama. Konteks awal diringkas menjadi inti kesimpulan, sementara beberapa turn terbaru dijaga detail penuh. Jangan mengulang seluruh isi—konfirmasi singkat bahwa konteks sudah dipahami, lalu lanjutkan sesuai instruksi berikutnya.",
-            ...(filterNotes.length
-              ? ["Catatan: sebagian markup UI, konteks awal, blok kode, atau data sensitif telah diringkas/disensor sengaja demi efisiensi token & menjaga privasi."]
-              : []),
-            "",
-            "---",
-            "",
-          ].join("\n")
+      ? buildHandoffPreamble(options?.handoffTemplate, {
+          isEn,
+          trimmedMsgs,
+          hasFilters: filterNotes.length > 0,
+        })
       : "";
 
     const header = [
@@ -1650,6 +1771,7 @@
       recentFullCount: recentTurns.length,
       pinnedStatusActive: Boolean(pinnedCardMd),
       pinnedStatusCount,
+      statusCardMd: pinnedCardMd,
       genUiRemovedChars,
       skippedNarration: merged.skippedNarration,
       removedCode,
@@ -1657,6 +1779,179 @@
       trimmedMsgs,
       redactedCount,
       estTokens: estimateTokens(md),
+    };
+  }
+
+  // ── src/core/chunker.js ──
+  function splitIntoFenceSafeBlocks(text) {
+    const lines = String(text || "").split("\n");
+    const blocks = [];
+    let current = [];
+    let inFence = false;
+    let fenceChar = "";
+    let fenceLen = 0;
+
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
+      const fenceMatch = line.match(/^\s*(`{3,}|~{3,})/);
+
+      if (fenceMatch) {
+        const marker = fenceMatch[1];
+        if (!inFence) {
+          inFence = true;
+          fenceChar = marker[0];
+          fenceLen = marker.length;
+        } else if (marker[0] === fenceChar && marker.length >= fenceLen && line.trim() === marker) {
+          inFence = false;
+        }
+      }
+
+      // Prefer splitting cleanly on blank lines or horizontal section rules when outside a fence
+      if (!inFence && line === "" && current.length > 0) {
+        current.push(line);
+        blocks.push(current.join("\n"));
+        current = [];
+        continue;
+      }
+
+      current.push(line);
+    }
+
+    if (current.length > 0) {
+      blocks.push(current.join("\n"));
+    }
+
+    return blocks;
+  }
+
+  function buildPartBanner(index, total, { title, lang, chars, tokens }) {
+    const isEn = lang === "en";
+    const isLast = index === total;
+    const safeTitle = title || "Untitled";
+    const charStr = formatNumber(chars);
+    const tokStr = formatNumber(tokens);
+
+    if (isEn) {
+      const tail = isLast
+        ? `Final part — all ${total} parts uploaded. Briefly confirm context received, then proceed.`
+        : `Wait until all ${total} parts are uploaded before answering.`;
+      return `> **[Part ${index}/${total}]** — *${safeTitle}* — ~${charStr} chars (~${tokStr} tokens). ${tail}\n\n`;
+    }
+
+    const tail = isLast
+      ? `Bagian terakhir — seluruh ${total} bagian telah diterima. Konfirmasi singkat bahwa konteks dipahami, lalu lanjutkan.`
+      : `Tunggu sampai seluruh ${total} bagian diunggah sebelum menjawab.`;
+    return `> **[Bagian ${index}/${total}]** — *${safeTitle}* — ~${charStr} kar (~${tokStr} token). ${tail}\n\n`;
+  }
+  function splitMarkdownIntoParts(markdown, options = {}) {
+    const text = String(markdown || "");
+    const maxChars = Math.max(2000, parseInt(options.maxChars, 10) || 60000);
+    const title = options.title || "Untitled";
+    const lang = options.lang === "en" ? "en" : "id";
+    const pinStatus = Boolean(options.pinStatus);
+    const statusCard = String(options.statusCard || "").trim();
+    const baseName = options.baseName || "handoff";
+
+    if (!text || text.length <= maxChars) {
+      return {
+        isSplit: false,
+        totalParts: 1,
+        totalChars: text.length,
+        parts: [
+          {
+            index: 1,
+            total: 1,
+            content: text,
+            chars: text.length,
+            tokens: estimateTokens(text),
+            filename: `${baseName}.md`,
+          },
+        ],
+      };
+    }
+
+    // Reserve room for banner + optional repeated status card on Part 2..N
+    const statusPrefix =
+      pinStatus && statusCard ? `${statusCard}\n\n---\n\n` : "";
+    const overhead = Math.min(Math.floor(maxChars * 0.25), 320 + statusPrefix.length);
+    const bodyBudget = Math.max(1000, maxChars - overhead);
+
+    const blocks = splitIntoFenceSafeBlocks(text);
+    const rawChunks = [];
+    let buf = "";
+
+    for (const block of blocks) {
+      if (buf && buf.length + block.length + 1 > bodyBudget) {
+        rawChunks.push(buf.trimEnd());
+        buf = "";
+      }
+
+      if (block.length > bodyBudget && !buf) {
+        // Single huge block (e.g., giant code block or unbroken prose): keep intact if fence-safe
+        rawChunks.push(block.trimEnd());
+        continue;
+      }
+
+      buf = buf ? `${buf}\n${block}` : block;
+    }
+
+    if (buf.trim()) {
+      rawChunks.push(buf.trimEnd());
+    }
+
+    const total = rawChunks.length;
+    if (total <= 1) {
+      return {
+        isSplit: false,
+        totalParts: 1,
+        totalChars: text.length,
+        parts: [
+          {
+            index: 1,
+            total: 1,
+            content: text,
+            chars: text.length,
+            tokens: estimateTokens(text),
+            filename: `${baseName}.md`,
+          },
+        ],
+      };
+    }
+
+    const padWidth = String(total).length;
+    const parts = rawChunks.map((chunkBody, idx) => {
+      const partNum = idx + 1;
+      // Pin Status Card on Part 2..N only if not already present inside this chunk
+      const needsCard =
+        partNum > 1 &&
+        statusPrefix &&
+        !chunkBody.includes("## Pinned Checkpoint Status") &&
+        !chunkBody.includes("## Status Checkpoint Utama");
+      const contentCore = needsCard ? `${statusPrefix}${chunkBody}` : chunkBody;
+      const estChars = contentCore.length + 220;
+      const banner = buildPartBanner(partNum, total, {
+        title,
+        lang,
+        chars: estChars,
+        tokens: estimateTokens(contentCore),
+      });
+      const fullContent = `${banner}${contentCore}`;
+      const padded = String(partNum).padStart(padWidth, "0");
+      return {
+        index: partNum,
+        total,
+        content: fullContent,
+        chars: fullContent.length,
+        tokens: estimateTokens(fullContent),
+        filename: `${baseName}_part-${padded}-of-${total}.md`,
+      };
+    });
+
+    return {
+      isSplit: true,
+      totalParts: total,
+      totalChars: text.length,
+      parts,
     };
   }
 
@@ -2872,6 +3167,60 @@
   .preset-btn {
     min-width: 96px;
   }
+
+  .part-tabs {
+    display: none;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 6px;
+  }
+
+  .part-tabs.visible {
+    display: flex;
+  }
+
+  .part-tab-btn {
+    padding: 4px 9px;
+    border-radius: 6px;
+    border: 1px solid #334155;
+    background: #0f172a;
+    color: #cbd5e1;
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .part-tab-btn:hover {
+    border-color: #60a5fa;
+    color: #f8fafc;
+  }
+
+  .part-tab-btn.active {
+    background: #1d4ed8;
+    border-color: #3b82f6;
+    color: #ffffff;
+  }
+
+  .adv-footer-row {
+    display: flex;
+    justify-content: flex-end;
+    margin-top: 6px;
+  }
+
+  .btn-xs {
+    padding: 4px 9px;
+    font-size: 11px;
+    border-radius: 6px;
+  }
+
+  .split-options {
+    display: none;
+    margin-top: 8px;
+  }
+
+  .split-options.visible {
+    display: block;
+  }
   `;
 
   // ── src/ui/modal-shadow.js ──
@@ -2900,7 +3249,7 @@
           <div class="header">
             <div class="title-wrap">
               <h2 id="cge-title">ChatGPT Session Handoff</h2>
-              <span class="badge">v0.8.2 · Shadow DOM</span>
+              <span class="badge">v0.9.0 · Shadow DOM</span>
             </div>
             <div class="header-actions">
               <div class="lang-toggle" role="group" aria-label="Language">
@@ -2933,6 +3282,16 @@
                   <input type="checkbox" id="cge-handoff" checked />
                   <span data-i18n="labelHandoff"></span>
                 </label>
+                <div class="sub-row visible" id="cge-handoff-template-wrap">
+                  <span data-i18n="labelHandoffTemplate"></span>
+                  <select id="cge-handoff-template" style="width:auto;min-width:190px">
+                    <option value="general" data-i18n="tplGeneral"></option>
+                    <option value="continue_coding" data-i18n="tplContinueCoding"></option>
+                    <option value="debug_audit" data-i18n="tplDebugAudit"></option>
+                    <option value="write_docs" data-i18n="tplWriteDocs"></option>
+                    <option value="exec_summary" data-i18n="tplExecSummary"></option>
+                  </select>
+                </div>
                 <label class="check-label">
                   <input type="checkbox" id="cge-redact" />
                   <span data-i18n="labelRedact"></span>
@@ -3046,8 +3405,28 @@
                   </div>
 
                   <div class="card-section">
+                    <label class="check-label section-title">
+                      <input type="checkbox" id="cge-split-enabled" />
+                      <span data-i18n="sectionSplit"></span>
+                    </label>
+                    <div class="split-options" id="cge-split-options">
+                      <label class="row">
+                        <span data-i18n="labelSplitMaxChars"></span>
+                        <input type="number" id="cge-split-max-chars" min="5000" step="5000" value="60000" />
+                      </label>
+                      <label class="check-label">
+                        <input type="checkbox" id="cge-split-pin-status" checked />
+                        <span data-i18n="labelSplitPinStatus"></span>
+                      </label>
+                    </div>
+                  </div>
+
+                  <div class="card-section">
                     <div class="section-label" data-i18n="labelCustomRedact"></div>
                     <textarea class="manual-ta" id="cge-custom-redact" style="height:48px;margin-top:0"></textarea>
+                  </div>
+                  <div class="adv-footer-row">
+                    <button type="button" class="btn btn-ghost btn-xs" id="cge-reset-settings" data-i18n="btnResetSettings"></button>
                   </div>
                 </div>
               </details>
@@ -3060,6 +3439,7 @@
               </div>
 
               <div class="preview-wrap" id="cge-preview-wrap">
+                <div class="part-tabs" id="cge-part-tabs"></div>
                 <textarea class="preview-ta" id="cge-preview" readonly></textarea>
               </div>
             </div>
@@ -3168,8 +3548,16 @@
       stats: $("#cge-stats"),
       presetBtns: Array.from(shadow.querySelectorAll(".preset-btn")),
       handoff: $("#cge-handoff"),
+      handoffTemplateWrap: $("#cge-handoff-template-wrap"),
+      handoffTemplate: $("#cge-handoff-template"),
       redact: $("#cge-redact"),
       customRedact: $("#cge-custom-redact"),
+      splitEnabled: $("#cge-split-enabled"),
+      splitOptions: $("#cge-split-options"),
+      splitMaxChars: $("#cge-split-max-chars"),
+      splitPinStatus: $("#cge-split-pin-status"),
+      resetSettingsBtn: $("#cge-reset-settings"),
+      partTabs: $("#cge-part-tabs"),
       pinnedStatus: $("#cge-pinned-status"),
       digestEarlier: $("#cge-digest-earlier"),
       twoZoneWrap: $("#cge-twozone-wrap"),
@@ -3273,6 +3661,10 @@
       return {
         lang: currentLang,
         handoff: els.handoff.checked,
+        handoffTemplate: els.handoffTemplate.value,
+        splitEnabled: els.splitEnabled.checked,
+        splitMaxChars: els.splitMaxChars.value,
+        splitPinStatus: els.splitPinStatus.checked,
         redactEnabled: els.redact.checked,
         customRedactTerms: els.customRedact.value,
         pinnedStatus: els.pinnedStatus.checked,
@@ -3327,6 +3719,40 @@
       });
     }
 
+    function applySettings(saved) {
+      if (!saved || typeof saved !== "object") return false;
+      if (saved.activePreset && PRESETS[saved.activePreset]) {
+        applyPreset(saved.activePreset);
+      }
+      if (typeof saved.handoff === "boolean") els.handoff.checked = saved.handoff;
+      if (typeof saved.handoffTemplate === "string") els.handoffTemplate.value = saved.handoffTemplate;
+      if (typeof saved.redactEnabled === "boolean") els.redact.checked = saved.redactEnabled;
+      if (typeof saved.customRedactTerms === "string") els.customRedact.value = saved.customRedactTerms;
+      if (typeof saved.pinnedStatus === "boolean") els.pinnedStatus.checked = saved.pinnedStatus;
+      if (typeof saved.digestEarlier === "boolean") els.digestEarlier.checked = saved.digestEarlier;
+      if (saved.recentFullTurns !== undefined && saved.recentFullTurns !== "") els.recentFull.value = String(saved.recentFullTurns);
+      if (saved.digestMaxChars !== undefined && saved.digestMaxChars !== "") els.digestChars.value = String(saved.digestMaxChars);
+      if (typeof saved.roleMode === "string") els.roleMode.value = saved.roleMode;
+      if (typeof saved.stripGenUi === "boolean") els.stripGenUi.checked = saved.stripGenUi;
+      if (typeof saved.collapseSandbox === "boolean") els.collapseSandbox.checked = saved.collapseSandbox;
+      if (typeof saved.mergeAssistant === "boolean") els.mergeAssistant.checked = saved.mergeAssistant;
+      if (typeof saved.skipNarration === "boolean") els.skipNarration.checked = saved.skipNarration;
+      if (saved.protectLastAssistant !== undefined && saved.protectLastAssistant !== "") els.protectLast.value = String(saved.protectLastAssistant);
+      if (typeof saved.lastN === "string") els.lastN.value = saved.lastN;
+      if (typeof saved.codeMode === "string") els.codeMode.value = saved.codeMode;
+      if (saved.codeRecent !== undefined && saved.codeRecent !== "") els.codeRecent.value = String(saved.codeRecent);
+      if (saved.codeLines !== undefined && saved.codeLines !== "") els.codeLines.value = String(saved.codeLines);
+      if (typeof saved.trimEnabled === "boolean") els.trimEnabled.checked = saved.trimEnabled;
+      if (saved.trimChars !== undefined && saved.trimChars !== "") els.trimChars.value = String(saved.trimChars);
+      if (typeof saved.trimMode === "string") els.trimMode.value = saved.trimMode;
+      if (typeof saved.trimAssistantOnly === "boolean") els.trimAssistantOnly.checked = saved.trimAssistantOnly;
+      if (typeof saved.splitEnabled === "boolean") els.splitEnabled.checked = saved.splitEnabled;
+      if (saved.splitMaxChars !== undefined && saved.splitMaxChars !== "") els.splitMaxChars.value = String(saved.splitMaxChars);
+      if (typeof saved.splitPinStatus === "boolean") els.splitPinStatus.checked = saved.splitPinStatus;
+      setActivePreset(saved.activePreset && PRESETS[saved.activePreset] ? saved.activePreset : null);
+      return true;
+    }
+
     function syncConditionalUI() {
       const cm = els.codeMode.value;
       els.codeRecentWrap.classList.toggle("visible", cm === "recent");
@@ -3335,6 +3761,8 @@
       els.twoZoneWrap.classList.toggle("visible", els.digestEarlier.checked);
       els.digestCharsWrap.classList.toggle("visible", els.digestEarlier.checked);
       els.batchSizeWrap.classList.toggle("visible", els.bulkTarget.value === "zip");
+      els.handoffTemplateWrap.classList.toggle("visible", els.handoff.checked);
+      els.splitOptions.classList.toggle("visible", els.splitEnabled.checked);
     }
 
     function setStatus(text, kind = "default") {
@@ -3355,6 +3783,7 @@
       getLang: () => currentLang,
       readOptions,
       applyPreset,
+      applySettings,
       setActivePreset,
       syncConditionalUI,
       setStatus,
@@ -3378,10 +3807,23 @@
     const headers = createHeaders();
     const checkpoint = createCheckpointStore();
 
-    // Default ke preset Balanced Handoff agar pengaturan filter langsung siap dipakai kedua tab
-    modal.applyPreset("balanced");
+    // Muat pengaturan tersimpan (localStorage) atau fallback ke preset Balanced
+    let activePresetId = "balanced";
+    const savedSettings = loadSettings();
+    if (savedSettings) {
+      modal.applyPreset("balanced");
+      modal.applySettings(savedSettings);
+      activePresetId = savedSettings.activePreset ?? null;
+    } else {
+      modal.applyPreset("balanced");
+    }
     modal.syncConditionalUI();
     modal.setBulkStatus(t().bulkIdle);
+
+    function persistCurrentSettings(presetOverride) {
+      if (presetOverride !== undefined) activePresetId = presetOverride;
+      saveSettings({ ...modal.readOptions(), activePreset: activePresetId });
+    }
 
     els.langBtns.forEach((btn) => {
       btn.addEventListener("click", () => {
@@ -3777,11 +4219,69 @@
     const meta = { title, dateStr };
     const fname = `${sanitizeFilename(title)}_${cid.slice(0, 8)}`;
 
+    let activePartIndex = 0;
+    let lastSplitResult = null;
+
+    function computeSingleExport(opts) {
+      const filtered = buildMarkdown(meta, allMessages, opts, true);
+      const split = opts.splitEnabled
+        ? splitMarkdownIntoParts(filtered.md, {
+            maxChars: opts.splitMaxChars,
+            title,
+            lang: modal.getLang(),
+            pinStatus: opts.splitPinStatus,
+            statusCard: filtered.statusCardMd,
+            baseName: fname,
+          })
+        : {
+            isSplit: false,
+            totalParts: 1,
+            totalChars: filtered.md.length,
+            parts: [
+              {
+                index: 1,
+                total: 1,
+                content: filtered.md,
+                chars: filtered.md.length,
+                tokens: filtered.estTokens,
+                filename: `${fname}.md`,
+              },
+            ],
+          };
+      lastSplitResult = split;
+      if (activePartIndex >= split.parts.length) activePartIndex = 0;
+      return { filtered, split };
+    }
+
+    function renderPartTabs(split) {
+      if (!split || !split.isSplit) {
+        els.partTabs.classList.remove("visible");
+        els.partTabs.innerHTML = "";
+        return;
+      }
+      const isEn = modal.getLang() === "en";
+      els.partTabs.innerHTML = "";
+      split.parts.forEach((part, idx) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "part-tab-btn" + (idx === activePartIndex ? " active" : "");
+        btn.textContent = isEn ? `Part ${part.index}/${part.total}` : `Bagian ${part.index}/${part.total}`;
+        btn.title = `${formatNumber(part.chars)} chars · ~${formatNumber(part.tokens)} tok`;
+        btn.addEventListener("click", () => {
+          activePartIndex = idx;
+          renderPartTabs(split);
+          els.preview.value = part.content;
+        });
+        els.partTabs.appendChild(btn);
+      });
+      els.partTabs.classList.add("visible");
+    }
+
     function refreshStats() {
       modal.syncConditionalUI();
       const opts = modal.readOptions();
       const raw = buildMarkdown(meta, allMessages, opts, false);
-      const filtered = buildMarkdown(meta, allMessages, opts, true);
+      const { filtered, split } = computeSingleExport(opts);
 
       let line1 = t().statLine(
         filtered.count,
@@ -3794,22 +4294,31 @@
         const pctSaved = Math.round(((raw.md.length - filtered.md.length) / raw.md.length) * 100);
         line1 += t().statSaved(pctSaved, formatNumber(raw.estTokens));
       }
+      if (split.isSplit) {
+        line1 += t().statSplitParts(split.totalParts);
+      }
 
       const isEn = modal.getLang() === "en";
       const tags = [];
       if (filtered.genUiRemovedChars) tags.push(isEn ? `GenUI -${formatNumber(filtered.genUiRemovedChars)} chars` : `GenUI -${formatNumber(filtered.genUiRemovedChars)} kar`);
       if (filtered.skippedNarration) tags.push(isEn ? `${filtered.skippedNarration} narration skipped` : `${filtered.skippedNarration} narasi dilewati`);
-      if (filtered.pinnedStatusActive) tags.push(isEn ? "status card" : "status card");
+      if (filtered.pinnedStatusActive) tags.push("status card");
       if (filtered.earlyDigestCount) tags.push(isEn ? `${filtered.earlyDigestCount} digest + ${filtered.recentFullCount} full` : `${filtered.earlyDigestCount} ringkas + ${filtered.recentFullCount} utuh`);
       if (filtered.removedCode) tags.push(isEn ? `${filtered.removedCode} code stripped` : `${filtered.removedCode} kode dihapus`);
       if (filtered.truncatedCode) tags.push(isEn ? `${filtered.truncatedCode} code truncated` : `${filtered.truncatedCode} kode dipangkas`);
       if (filtered.trimmedMsgs) tags.push(isEn ? `${filtered.trimmedMsgs} msgs trimmed` : `${filtered.trimmedMsgs} pesan dipotong`);
       if (filtered.redactedCount) tags.push(isEn ? `${filtered.redactedCount} redacted` : `${filtered.redactedCount} disensor`);
 
-      els.stats.textContent = tags.length ? `${line1}\nFilter: ${tags.join(" · ")}` : line1;
+      els.stats.textContent = tags.length ? `${line1}
+  Filter: ${tags.join(" · ")}` : line1;
+
+      els.dlMdBtn.textContent = split.isSplit
+        ? t().btnDownloadZipParts(split.totalParts)
+        : t().btnDownloadMd;
 
       if (els.previewWrap.classList.contains("visible")) {
-        els.preview.value = filtered.md;
+        renderPartTabs(split);
+        els.preview.value = split.parts[activePartIndex]?.content || filtered.md;
       }
     }
 
@@ -3821,12 +4330,14 @@
     els.presetBtns.forEach((btn) => {
       btn.addEventListener("click", () => {
         modal.applyPreset(btn.dataset.preset);
+        persistCurrentSettings(btn.dataset.preset);
         refreshStats();
       });
     });
 
     [
       els.handoff,
+      els.handoffTemplate,
       els.redact,
       els.customRedact,
       els.pinnedStatus,
@@ -3847,13 +4358,47 @@
       els.trimChars,
       els.trimMode,
       els.trimAssistantOnly,
+      els.splitEnabled,
+      els.splitMaxChars,
+      els.splitPinStatus,
     ].forEach((el) => {
+      const isMetaOnly =
+        el === els.handoffTemplate ||
+        el === els.customRedact ||
+        el === els.splitEnabled ||
+        el === els.splitMaxChars ||
+        el === els.splitPinStatus ||
+        el === els.redact;
       const onManualChange = () => {
-        modal.setActivePreset(null);
+        if (!isMetaOnly) {
+          modal.setActivePreset(null);
+          persistCurrentSettings(null);
+        } else {
+          persistCurrentSettings(activePresetId);
+        }
         refreshStats();
       };
       el.addEventListener("change", onManualChange);
       el.addEventListener("input", onManualChange);
+    });
+
+    els.resetSettingsBtn.addEventListener("click", () => {
+      clearSettings();
+      activePresetId = "balanced";
+      modal.applyPreset("balanced");
+      els.redact.checked = false;
+      els.customRedact.value = "";
+      els.handoffTemplate.value = "general";
+      els.splitEnabled.checked = false;
+      els.splitMaxChars.value = "60000";
+      els.splitPinStatus.checked = true;
+      activePartIndex = 0;
+      refreshStats();
+      const prev = els.resetSettingsBtn.textContent;
+      els.resetSettingsBtn.textContent = t().settingsResetDone;
+      setTimeout(() => {
+        els.resetSettingsBtn.textContent = prev || t().btnResetSettings;
+      }, 1500);
     });
 
     els.previewBtn.addEventListener("click", () => {
@@ -3861,17 +4406,23 @@
       els.previewWrap.classList.toggle("visible", isHidden);
       els.previewBtn.textContent = isHidden ? t().btnClosePreview : t().btnPreview;
       if (isHidden) {
-        els.preview.value = buildMarkdown(meta, allMessages, modal.readOptions(), true).md;
+        const { filtered, split } = computeSingleExport(modal.readOptions());
+        renderPartTabs(split);
+        els.preview.value = split.parts[activePartIndex]?.content || filtered.md;
       }
     });
 
     els.copyBtn.addEventListener("click", async () => {
-      const { md } = buildMarkdown(meta, allMessages, modal.readOptions(), true);
+      const { filtered, split } = computeSingleExport(modal.readOptions());
+      const textToCopy =
+        split.isSplit && els.previewWrap.classList.contains("visible")
+          ? split.parts[activePartIndex]?.content || filtered.md
+          : filtered.md;
       try {
-        await navigator.clipboard.writeText(md);
+        await navigator.clipboard.writeText(textToCopy);
       } catch {
         const ta = document.createElement("textarea");
-        ta.value = md;
+        ta.value = textToCopy;
         document.body.appendChild(ta);
         ta.select();
         document.execCommand("copy");
@@ -3886,8 +4437,24 @@
     });
 
     els.dlMdBtn.addEventListener("click", () => {
-      const { md } = buildMarkdown(meta, allMessages, modal.readOptions(), true);
-      downloadFile(md, `${fname}.md`, "text/markdown;charset=utf-8");
+      const { filtered, split } = computeSingleExport(modal.readOptions());
+      if (split.isSplit) {
+        const entries = split.parts.map((part) => ({
+          path: part.filename,
+          data: part.content,
+        }));
+        const zipBlob = buildZipBlob(entries);
+        const url = URL.createObjectURL(zipBlob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `${fname}_${split.totalParts}-parts.zip`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 4000);
+      } else {
+        downloadFile(filtered.md, `${fname}.md`, "text/markdown;charset=utf-8");
+      }
     });
 
     els.dlJsonBtn.addEventListener("click", () => {
