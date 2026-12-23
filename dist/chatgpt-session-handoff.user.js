@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ChatGPT Session Handoff
 // @namespace    https://github.com/aldydestra/chatgpt-session-handoff
-// @version      1.0.1
+// @version      1.0.2
 // @description  Token-saving ChatGPT session handoff & context exporter (two-zone digest + full recent context, GenUI/JSX cleanup, 5-tier presets, Simple/Advanced UI, selective bulk picker, adaptive 429 rate limiter, resume checkpoint, disk streaming, fixed batch ZIP, redactor, ID/EN UI). Based on @ocombe's gist.
 // @homepageURL  https://github.com/aldydestra/chatgpt-session-handoff
 // @supportURL   https://github.com/aldydestra/chatgpt-session-handoff/issues
@@ -14,7 +14,7 @@
 // @noframes
 // ==/UserScript==
 
-// ── ChatGPT Session Handoff v1.0.1 (Context Exporter + Selective Bulk) ──
+// ── ChatGPT Session Handoff v1.0.2 (Context Exporter + Selective Bulk) ──
 // Modular build: Two-Zone Handoff, GenUI/JSX Cleanup, 5-Tier Presets,
 //                Simple/Advanced Shadow DOM UI, ID/EN Toggle, Redactor,
 //                Selective Picker, Adaptive 429 Limiter, Resume Checkpoint,
@@ -334,6 +334,8 @@
       bulkSelectedOf: (sel, total) => `${sel} dipilih dari ${total} percakapan`,
       statLine: (cnt, tot, chars, toks) => `${cnt} turn (dari ${tot} node) · ${chars} karakter · ~${toks} token`,
       statSaved: (pct, rawToks) => ` (hemat ${pct}% dari ~${rawToks})`,
+      statOverhead: (diffChars) => ` (+${diffChars} kar header/status card)`,
+      statWithinTierLimit: (cnt, limit) => `semua ${cnt} turn di bawah batas tier (${limit}) — belum diringkas`,
     },
     en: {
       appTitle: "ChatGPT Session Handoff",
@@ -435,6 +437,8 @@
       bulkSelectedOf: (sel, total) => `${sel} selected of ${total} conversations`,
       statLine: (cnt, tot, chars, toks) => `${cnt} turns (from ${tot} nodes) · ${chars} chars · ~${toks} tokens`,
       statSaved: (pct, rawToks) => ` (saved ${pct}% from ~${rawToks})`,
+      statOverhead: (diffChars) => ` (+${diffChars} chars header/status card)`,
+      statWithinTierLimit: (cnt, limit) => `all ${cnt} turns within tier limit (${limit}) — none digested`,
     },
   };
   function normalizeLang(lang) {
@@ -3523,7 +3527,7 @@
           <div class="header">
             <div class="title-wrap">
               <h2 id="cge-title">ChatGPT Session Handoff</h2>
-              <span class="badge">v1.0.1 · Shadow DOM</span>
+              <span class="badge">v1.0.2 · Shadow DOM</span>
             </div>
             <div class="header-actions">
               <div class="lang-toggle" role="group" aria-label="Language">
@@ -4593,6 +4597,9 @@
       if (filtered.md.length < raw.md.length && raw.md.length > 0) {
         const pctSaved = Math.round(((raw.md.length - filtered.md.length) / raw.md.length) * 100);
         line1 += t().statSaved(pctSaved, formatNumber(raw.estTokens));
+      } else if (filtered.md.length > raw.md.length && (opts.handoff || filtered.pinnedStatusActive)) {
+        const diffChars = filtered.md.length - raw.md.length;
+        line1 += t().statOverhead(formatNumber(diffChars));
       }
       if (split.isSplit) {
         line1 += t().statSplitParts(split.totalParts);
@@ -4604,6 +4611,12 @@
       if (filtered.skippedNarration) tags.push(isEn ? `${filtered.skippedNarration} narration skipped` : `${filtered.skippedNarration} narasi dilewati`);
       if (filtered.pinnedStatusActive) tags.push("status card");
       if (filtered.earlyDigestCount) tags.push(isEn ? `${filtered.earlyDigestCount} digest + ${filtered.recentFullCount} full` : `${filtered.earlyDigestCount} ringkas + ${filtered.recentFullCount} utuh`);
+      else if (budgetFit.fittedOptions ? budgetFit.fittedOptions.digestEarlier : opts.digestEarlier) {
+        const effLimit = parseInt((budgetFit.fittedOptions || opts).recentFullTurns, 10) || 0;
+        if (effLimit > 0 && filtered.count <= effLimit) {
+          tags.push(t().statWithinTierLimit(filtered.count, effLimit));
+        }
+      }
       if (budgetNum > 0) tags.push(t().budgetTag(formatNumber(budgetNum), budgetFit.budgetMet));
       if (filtered.supersededCode) tags.push(isEn ? `${filtered.supersededCode} superseded` : `${filtered.supersededCode} kode lama diringkas`);
       if (filtered.removedCode) tags.push(isEn ? `${filtered.removedCode} code stripped` : `${filtered.removedCode} kode dihapus`);
@@ -4812,7 +4825,7 @@
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "cge-fab";
-    btn.title = "Open / Close ChatGPT Session Handoff (v1.0.1)";
+    btn.title = "Open / Close ChatGPT Session Handoff (v1.0.2)";
     btn.textContent = "↓ Session Handoff";
 
     btn.addEventListener("click", async () => {

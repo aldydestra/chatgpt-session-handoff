@@ -28,7 +28,7 @@ export function createExporterModal() {
         <div class="header">
           <div class="title-wrap">
             <h2 id="cge-title">ChatGPT Session Handoff</h2>
-            <span class="badge">v1.0.1 · Shadow DOM</span>
+            <span class="badge">v1.0.2 · Shadow DOM</span>
           </div>
           <div class="header-actions">
             <div class="lang-toggle" role="group" aria-label="Language">

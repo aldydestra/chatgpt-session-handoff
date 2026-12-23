@@ -525,6 +525,9 @@ export async function runExporter() {
     if (filtered.md.length < raw.md.length && raw.md.length > 0) {
       const pctSaved = Math.round(((raw.md.length - filtered.md.length) / raw.md.length) * 100);
       line1 += t().statSaved(pctSaved, formatNumber(raw.estTokens));
+    } else if (filtered.md.length > raw.md.length && (opts.handoff || filtered.pinnedStatusActive)) {
+      const diffChars = filtered.md.length - raw.md.length;
+      line1 += t().statOverhead(formatNumber(diffChars));
     }
     if (split.isSplit) {
       line1 += t().statSplitParts(split.totalParts);
@@ -536,6 +539,12 @@ export async function runExporter() {
     if (filtered.skippedNarration) tags.push(isEn ? `${filtered.skippedNarration} narration skipped` : `${filtered.skippedNarration} narasi dilewati`);
     if (filtered.pinnedStatusActive) tags.push("status card");
     if (filtered.earlyDigestCount) tags.push(isEn ? `${filtered.earlyDigestCount} digest + ${filtered.recentFullCount} full` : `${filtered.earlyDigestCount} ringkas + ${filtered.recentFullCount} utuh`);
+    else if (budgetFit.fittedOptions ? budgetFit.fittedOptions.digestEarlier : opts.digestEarlier) {
+      const effLimit = parseInt((budgetFit.fittedOptions || opts).recentFullTurns, 10) || 0;
+      if (effLimit > 0 && filtered.count <= effLimit) {
+        tags.push(t().statWithinTierLimit(filtered.count, effLimit));
+      }
+    }
     if (budgetNum > 0) tags.push(t().budgetTag(formatNumber(budgetNum), budgetFit.budgetMet));
     if (filtered.supersededCode) tags.push(isEn ? `${filtered.supersededCode} superseded` : `${filtered.supersededCode} kode lama diringkas`);
     if (filtered.removedCode) tags.push(isEn ? `${filtered.removedCode} code stripped` : `${filtered.removedCode} kode dihapus`);

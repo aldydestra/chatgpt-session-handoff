@@ -705,3 +705,13 @@ test("v1.0.0 fitOptionsToTokenBudget steps down options to meet target budget", 
   assert.equal(fit.budgetMet, true);
   assert.ok(fit.stepsApplied.length > 0);
 });
+
+test("v1.0.2 i18n short-chat stats helpers format ID and EN strings cleanly", () => {
+  const idDict = getDict("id");
+  const enDict = getDict("en");
+  assert.ok(idDict.statWithinTierLimit(12, 18).includes("12"));
+  assert.ok(idDict.statWithinTierLimit(12, 18).includes("18"));
+  assert.ok(enDict.statWithinTierLimit(12, 18).includes("within tier limit"));
+  assert.ok(idDict.statOverhead("734").includes("+734"));
+  assert.ok(enDict.statOverhead("734").includes("header/status card"));
+});

@@ -101,6 +101,8 @@ export const MESSAGES = {
     bulkSelectedOf: (sel, total) => `${sel} dipilih dari ${total} percakapan`,
     statLine: (cnt, tot, chars, toks) => `${cnt} turn (dari ${tot} node) · ${chars} karakter · ~${toks} token`,
     statSaved: (pct, rawToks) => ` (hemat ${pct}% dari ~${rawToks})`,
+    statOverhead: (diffChars) => ` (+${diffChars} kar header/status card)`,
+    statWithinTierLimit: (cnt, limit) => `semua ${cnt} turn di bawah batas tier (${limit}) — belum diringkas`,
   },
   en: {
     appTitle: "ChatGPT Session Handoff",
@@ -202,6 +204,8 @@ export const MESSAGES = {
     bulkSelectedOf: (sel, total) => `${sel} selected of ${total} conversations`,
     statLine: (cnt, tot, chars, toks) => `${cnt} turns (from ${tot} nodes) · ${chars} chars · ~${toks} tokens`,
     statSaved: (pct, rawToks) => ` (saved ${pct}% from ~${rawToks})`,
+    statOverhead: (diffChars) => ` (+${diffChars} chars header/status card)`,
+    statWithinTierLimit: (cnt, limit) => `all ${cnt} turns within tier limit (${limit}) — none digested`,
   },
 };
 

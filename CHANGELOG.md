@@ -2,6 +2,10 @@
 
 All notable changes to **ChatGPT Session Handoff** are documented in this file.
 
+## v1.0.2 — Short-Chat Stats Clarity
+
+- **Stats Bar Clarity (`src/index.js`, `src/core/i18n.js`):** When a conversation has fewer merged turns than the active tier's `recentFullTurns` threshold (e.g., 12 turns on `Balanced`/`Deep`), the stats bar now explicitly displays `semua N turn di bawah batas tier (M) — belum diringkas` (EN: `all N turns within tier limit (M) — none digested`). Also shows `(+X kar header/status card)` when handoff preamble + Status Card overhead exceeds markup savings on short chats.
+
 ## v1.0.1 — Hotfix: `budgetNum` Scope in Stats Refresh
 
 - **Fixed (`src/index.js`):** Returned `budgetNum` and `budgetFit` from `computeSingleExport(opts)` so `refreshStats()` no longer throws `ReferenceError: budgetNum is not defined` before rendering live stats and attaching button/control click listeners.
