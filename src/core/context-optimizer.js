@@ -549,6 +549,11 @@ function sortVersionsForCard(versions) {
   return sorted;
 }
 
+const CONSTRAINT_RE =
+  /\b(jangan\s+(?:ubah|pernah|hapus|tambah|mengubah|sentuh)|wajib|harus|tidak\s+boleh|tanpa\s+dependency|zero[-\s]dependency|zero\s+external|do\s+not\s+(?:modify|touch|change|add|delete)|must\s+not|never\s+(?:modify|touch|change|add|delete)|keep\s+.+\s+intact)\b/i;
+const ACTIVE_FILE_RE =
+  /`?((?:src|scripts|tests|docs|upstream|dist)\/[\w./-]+\.(?:js|mjs|cjs|ts|tsx|jsx|py|md|json|yml|yaml|css|html|sh|ps1)|(?:README(?:\.id)?\.md|CHANGELOG\.md|CREDITS\.md|package\.json|CONTRIBUTING\.md))`?/gi;
+
 export function buildPinnedStatusCard(turns, options = {}) {
   const src = Array.isArray(turns) ? turns : [];
   if (!src.length) return { markdown: "", statusCount: 0, versionCount: 0 };
@@ -564,7 +569,54 @@ export function buildPinnedStatusCard(turns, options = {}) {
   const seenGates = new Set();
   const versions = [];
   const seenVersions = new Set();
+  const constraints = [];
+  const seenConstraints = new Set();
+  const activeFiles = [];
+  const seenFiles = new Set();
   let latestSha = "";
+
+  const maxConstraints = Math.max(1, parseInt(options.maxConstraints, 10) || 4);
+  const maxFiles = Math.max(1, parseInt(options.maxFiles, 10) || 6);
+
+  // Extract standing constraints and active files across the full branch (newest -> oldest)
+  for (let i = src.length - 1; i >= 0; i--) {
+    const raw = String(src[i]?.text || "");
+    const segments = splitSegments(raw);
+    const plain = segments
+      .filter((s) => s.type !== "code")
+      .map((s) => s.content)
+      .join("\n");
+
+    if (activeFiles.length < maxFiles) {
+      const fMatches = plain.match(ACTIVE_FILE_RE) || [];
+      for (const fm of fMatches) {
+        const cleaned = fm.replace(/`/g, "").trim();
+        const key = cleaned.toLowerCase();
+        if (cleaned && !seenFiles.has(key) && activeFiles.length < maxFiles) {
+          seenFiles.add(key);
+          activeFiles.push(cleaned);
+        }
+      }
+    }
+
+    if (constraints.length < maxConstraints) {
+      const lines = plain.split("\n");
+      for (const lnRaw of lines) {
+        const ln = lnRaw.trim();
+        if (!ln || isDigestNoiseLine(ln)) continue;
+        if (!CONSTRAINT_RE.test(ln)) continue;
+        const clean = cleanSingleLine(ln);
+        if (clean.length < 14) continue;
+        const key = clean.toLowerCase().slice(0, 72);
+        if (seenConstraints.has(key)) continue;
+        seenConstraints.add(key);
+        constraints.push(clipAtBoundary(clean, 140));
+        if (constraints.length >= maxConstraints) break;
+      }
+    }
+
+    if (activeFiles.length >= maxFiles && constraints.length >= maxConstraints) break;
+  }
 
   // Walk newest -> oldest so the latest state wins.
   for (let i = scanPool.length - 1; i >= 0; i--) {
@@ -623,8 +675,8 @@ export function buildPinnedStatusCard(turns, options = {}) {
     }
   }
 
-  if (!gateLines.length && !versions.length && !latestCheckpoint) {
-    return { markdown: "", statusCount: 0, versionCount: 0 };
+  if (!gateLines.length && !versions.length && !latestCheckpoint && !constraints.length && !activeFiles.length) {
+    return { markdown: "", statusCount: 0, versionCount: 0, constraintCount: 0, activeFileCount: 0 };
   }
 
   const rows = [];
@@ -647,11 +699,23 @@ export function buildPinnedStatusCard(turns, options = {}) {
     );
     gateLines.forEach((g) => rows.push(`  - ${g}`));
   }
+  if (constraints.length) {
+    rows.push(
+      isEn ? "- **Standing constraints:**" : "- **Aturan tetap / batasan:**"
+    );
+    constraints.forEach((c) => rows.push(`  - ${c}`));
+  }
+  if (activeFiles.length) {
+    const label = isEn ? "Key files" : "File aktif";
+    rows.push(`- **${label}:** ${activeFiles.map((f) => `\`${f}\``).join(" · ")}`);
+  }
 
   const heading = isEn ? "## Pinned Checkpoint Status" : "## Status Checkpoint Utama";
   return {
     markdown: `${heading}\n\n${rows.join("\n")}`,
     statusCount: gateLines.length,
     versionCount: versions.length,
+    constraintCount: constraints.length,
+    activeFileCount: activeFiles.length,
   };
 }

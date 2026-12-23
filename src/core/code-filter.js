@@ -128,3 +128,69 @@ export function applyCodeFilter(segments, mode, opts = {}) {
 
   return { text: out.join("\n"), removed, truncated };
 }
+
+const CODE_FILE_HEADER_RE = /^(?:\/\/|#|<!--)\s*([\w./-]+\.(?:js|mjs|cjs|ts|tsx|jsx|py|sh|ps1|json|md|yml|yaml|css|html|sql|go|rs|java))\b/i;
+const CODE_SIG_RE = /^\s*(?:export\s+)?(?:async\s+)?(?:function\s+([A-Za-z_][\w$]*)|class\s+([A-Za-z_][\w$]*)|def\s+([A-Za-z_][\w]*))/;
+
+export function getCodeBlockIdentity(seg) {
+  if (!seg || seg.type !== "code" || !Array.isArray(seg.codeLines)) return null;
+  const nonEmpty = seg.codeLines.map((l) => l.trim()).filter(Boolean);
+  if (!nonEmpty.length) return null;
+
+  // 1) Explicit file path in first 2 lines comment
+  for (let i = 0; i < Math.min(2, nonEmpty.length); i++) {
+    const m = nonEmpty[i].match(CODE_FILE_HEADER_RE);
+    if (m) return `file:${m[1].toLowerCase()}`;
+  }
+
+  // 2) Function/class declaration signature on first meaningful line
+  for (let i = 0; i < Math.min(3, nonEmpty.length); i++) {
+    const m = nonEmpty[i].match(CODE_SIG_RE);
+    if (m) {
+      const sym = m[1] || m[2] || m[3];
+      return `sym:${(seg.lang || "code").toLowerCase()}:${sym}`;
+    }
+  }
+
+  return null;
+}
+
+export function applySupersededCodeDedupe(parsedMessages, options = {}) {
+  const isEn = options.lang === "en";
+  const latestMap = new Map();
+
+  // Pass 1: record the latest turn index containing each code identity
+  parsedMessages.forEach((msg, msgIdx) => {
+    (msg.segments || []).forEach((seg) => {
+      const id = getCodeBlockIdentity(seg);
+      if (id) latestMap.set(id, msgIdx);
+    });
+  });
+
+  // Pass 2: replace earlier occurrences with concise superseded placeholder
+  let superseded = 0;
+  const updated = parsedMessages.map((msg, msgIdx) => {
+    const nextSegs = (msg.segments || []).map((seg) => {
+      const id = getCodeBlockIdentity(seg);
+      if (!id) return seg;
+      const latestIdx = latestMap.get(id);
+      if (latestIdx !== undefined && latestIdx > msgIdx) {
+        superseded++;
+        const langLabel = seg.lang || (isEn ? "code" : "kode");
+        const laterTurn = latestIdx + 1;
+        const placeholder = isEn
+          ? `[Superseded code: ${langLabel} (${seg.lineCount} lines) — updated in recent turn #${laterTurn}]`
+          : `[Kode diperbarui: ${langLabel} (${seg.lineCount} baris) — digantikan di turn #${laterTurn}]`;
+        return {
+          type: "text",
+          content: placeholder,
+          superseded: true,
+        };
+      }
+      return seg;
+    });
+    return { ...msg, segments: nextSegs };
+  });
+
+  return { parsedMessages: updated, superseded };
+}

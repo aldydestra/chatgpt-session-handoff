@@ -1,0 +1,147 @@
+{
+  "title": "[Sanitized Fixture] Session Handoff v1.0.0 Regression",
+  "create_time": 1766400000,
+  "current_node": "n10",
+  "mapping": {
+    "root": { "id": "root", "parent": null, "message": null },
+    "n1": {
+      "id": "n1",
+      "parent": "root",
+      "message": {
+        "author": { "role": "user" },
+        "content": {
+          "content_type": "text",
+          "parts": [
+            "Kita kerjakan chatgpt-session-handoff. Jangan ubah upstream/ dan wajib zero external dependencies. Fokus file src/core/context-optimizer.js dan scripts/build.mjs."
+          ]
+        }
+      }
+    },
+    "n2_old": {
+      "id": "n2_old",
+      "parent": "n1",
+      "message": {
+        "author": { "role": "assistant" },
+        "content": {
+          "content_type": "text",
+          "parts": ["Ini cabang edit lama yang tidak boleh ikut diekspor."]
+        }
+      }
+    },
+    "n2": {
+      "id": "n2",
+      "parent": "n1",
+      "message": {
+        "author": { "role": "assistant" },
+        "content": {
+          "content_type": "text",
+          "parts": [
+            "Saya akan mulai memeriksa struktur modul.\n\n<row><card>{#each items as item}<span>{item.name}</span>{/each}</card></row>\n\nVersi awal RC13.24 siap diuji. Lihat [unduh laporan](sandbox:/mnt/data/report.zip).\n\n```js\n// src/core/helper.js\nexport function helper(x) {\n  return x + 1;\n}\n```"
+          ]
+        }
+      }
+    },
+    "n3": {
+      "id": "n3",
+      "parent": "n2",
+      "message": {
+        "author": { "role": "user" },
+        "content": {
+          "content_type": "text",
+          "parts": [
+            "Lanjutkan optimasi RC13.28, email kontak test@example.com, token dummy sk-1234567890abcdef1234567890abcdef."
+          ]
+        }
+      }
+    },
+    "n4": {
+      "id": "n4",
+      "parent": "n3",
+      "message": {
+        "author": { "role": "assistant" },
+        "content": {
+          "content_type": "text",
+          "parts": [
+            "Saya akan memperbarui helper dan menjalankan regression test."
+          ]
+        }
+      }
+    },
+    "n5": {
+      "id": "n5",
+      "parent": "n4",
+      "message": {
+        "author": { "role": "assistant" },
+        "content": {
+          "content_type": "text",
+          "parts": [
+            "### Checkpoint RC13.28\n\n<svg viewBox=\"0 0 10 10\"><path d=\"M0 0L10 10\"/></svg>\n\n47/47 TOOLING PASS. File utama `src/core/helper.js` dan `src/core/markdown.js` diperbarui.\n\n```js\n// src/core/helper.js\nexport function helper(x) {\n  if (x < 0) return 0;\n  return x + 2;\n}\n```"
+          ]
+        }
+      }
+    },
+    "n6": {
+      "id": "n6",
+      "parent": "n5",
+      "message": {
+        "author": { "role": "user" },
+        "content": {
+          "content_type": "text",
+          "parts": [
+            "Lanjutkan ke RC13.29 dan pastikan `README.md` serta `package.json` sinkron. Jangan pernah menambah dependency npm."
+          ]
+        }
+      }
+    },
+    "n7": {
+      "id": "n7",
+      "parent": "n6",
+      "message": {
+        "author": { "role": "assistant" },
+        "content": {
+          "content_type": "text",
+          "parts": [
+            "### Checkpoint RC13.29 — Final Audit\n\n431/431 REGRESSION PASS. Security risk disposition PENDING.\n\nVersi terkait: RC13.29, RC13.24, RC13.28, v1.0.0\nSHA-256: `cae85dd5f2da5ae41234567890abcdef1234567890abcdef1234567890abcdef`\n\n```js\n// src/core/helper.js\nexport function helper(x) {\n  const val = Number(x) || 0;\n  return Math.max(0, val + 2);\n}\n```"
+          ]
+        }
+      }
+    },
+    "n8": {
+      "id": "n8",
+      "parent": "n7",
+      "message": {
+        "author": { "role": "user" },
+        "content": {
+          "content_type": "text",
+          "parts": ["Cek apakah bookmarklet masih aman setelah minifikasi."]
+        }
+      }
+    },
+    "n9": {
+      "id": "n9",
+      "parent": "n8",
+      "message": {
+        "author": { "role": "assistant" },
+        "content": {
+          "content_type": "text",
+          "parts": [
+            "Bookmarklet sudah lulus `vm.Script`. Pastikan `scripts/build.mjs` dan `README.md` diperbarui sebelum rilis."
+          ]
+        }
+      }
+    },
+    "n10": {
+      "id": "n10",
+      "parent": "n9",
+      "message": {
+        "author": { "role": "assistant" },
+        "content": {
+          "content_type": "text",
+          "parts": [
+            "### v1.0.0 Ready\n\nSemua pemeriksaan utama selesai. Signing policy PENDING."
+          ]
+        }
+      }
+    }
+  }
+}

@@ -2,6 +2,13 @@
 
 All notable changes to **ChatGPT Session Handoff** are documented in this file.
 
+## v1.0.0 — Target Token Budget, Constraints Status Card, Superseded Code Dedupe & Regression Fixture
+
+- **Target Token Budget / Fit to Limit (`src/core/budget.js`):** Added quick budget selector (`Off`, `4K`, `8K`, `16K`, `32K`, `64K`, `100K` tokens) that progressively tunes `recentFullTurns`, superseded-code deduplication, code retention, long-output trimming, and digest length until output fits under the target limit.
+- **Standing Constraints & Key Files in Status Card (`src/core/context-optimizer.js`):** `buildPinnedStatusCard` now extracts active repository file paths and imperative standing rules/constraints (ID & EN) across the full active branch so critical rules survive early-turn compression.
+- **Superseded Code Block Detection (`src/core/code-filter.js`):** Detects repeated edits to the same file path or function/class signature across turns and collapses earlier versions into crisp `[Superseded code ... updated in recent turn #N]` placeholders while keeping the latest version intact.
+- **Sanitized Regression Fixture (`tests/fixtures/sanitized-session.json`):** Added a real-world sanitized multi-turn fixture locking active-branch extraction, zero GenUI/`{...}`/`sandbox:` leaks, monotonic 5-tier sizing, descending version sort, constraints/key-files extraction, superseded code collapsing, secret redaction, and token budget fitting in CI.
+
 ## v0.9.1 — Bookmarklet Syntax Fix, CI Guard & Documentation
 
 - **Fixed Bookmarklet Build (`scripts/build.mjs`):** Replaced naive full-line comment stripping + newline flattening (which turned two inline `//` comments into syntax errors) with a quote-/template-aware comment stripper preserving newlines. Decoded bookmarklet now passes `node --check` cleanly.

@@ -9,6 +9,7 @@ import {
 import { extractActiveMessages } from "./core/branch.js";
 import { buildMarkdown } from "./core/markdown.js";
 import { splitMarkdownIntoParts } from "./core/chunker.js";
+import { fitOptionsToTokenBudget } from "./core/budget.js";
 import { loadSettings, saveSettings, clearSettings } from "./core/settings.js";
 import { getDict } from "./core/i18n.js";
 import { createRateLimitedFetcher } from "./core/rate-limiter.js";
@@ -450,7 +451,11 @@ export async function runExporter() {
   let lastSplitResult = null;
 
   function computeSingleExport(opts) {
-    const filtered = buildMarkdown(meta, allMessages, opts, true);
+    const budgetNum = parseInt(opts.tokenBudget, 10) || 0;
+    const budgetFit = budgetNum > 0
+      ? fitOptionsToTokenBudget(meta, allMessages, opts, budgetNum, buildMarkdown)
+      : { result: buildMarkdown(meta, allMessages, opts, true), adjusted: false, budgetMet: true };
+    const filtered = budgetFit.result;
     const split = opts.splitEnabled
       ? splitMarkdownIntoParts(filtered.md, {
           maxChars: opts.splitMaxChars,
@@ -531,6 +536,8 @@ export async function runExporter() {
     if (filtered.skippedNarration) tags.push(isEn ? `${filtered.skippedNarration} narration skipped` : `${filtered.skippedNarration} narasi dilewati`);
     if (filtered.pinnedStatusActive) tags.push("status card");
     if (filtered.earlyDigestCount) tags.push(isEn ? `${filtered.earlyDigestCount} digest + ${filtered.recentFullCount} full` : `${filtered.earlyDigestCount} ringkas + ${filtered.recentFullCount} utuh`);
+    if (budgetNum > 0) tags.push(t().budgetTag(formatNumber(budgetNum), budgetFit.budgetMet));
+    if (filtered.supersededCode) tags.push(isEn ? `${filtered.supersededCode} superseded` : `${filtered.supersededCode} kode lama diringkas`);
     if (filtered.removedCode) tags.push(isEn ? `${filtered.removedCode} code stripped` : `${filtered.removedCode} kode dihapus`);
     if (filtered.truncatedCode) tags.push(isEn ? `${filtered.truncatedCode} code truncated` : `${filtered.truncatedCode} kode dipangkas`);
     if (filtered.trimmedMsgs) tags.push(isEn ? `${filtered.trimmedMsgs} msgs trimmed` : `${filtered.trimmedMsgs} pesan dipotong`);
@@ -564,6 +571,7 @@ Filter: ${tags.join(" · ")}` : line1;
 
   [
     els.handoff,
+    els.tokenBudget,
     els.handoffTemplate,
     els.redact,
     els.customRedact,
@@ -578,6 +586,7 @@ Filter: ${tags.join(" · ")}` : line1;
     els.skipNarration,
     els.protectLast,
     els.lastN,
+    els.dedupeCode,
     els.codeMode,
     els.codeRecent,
     els.codeLines,
@@ -590,6 +599,7 @@ Filter: ${tags.join(" · ")}` : line1;
     els.splitPinStatus,
   ].forEach((el) => {
     const isMetaOnly =
+      el === els.tokenBudget ||
       el === els.handoffTemplate ||
       el === els.customRedact ||
       el === els.splitEnabled ||
@@ -615,6 +625,8 @@ Filter: ${tags.join(" · ")}` : line1;
     modal.applyPreset("balanced");
     els.redact.checked = false;
     els.customRedact.value = "";
+    els.tokenBudget.value = "0";
+    els.dedupeCode.checked = false;
     els.handoffTemplate.value = "general";
     els.splitEnabled.checked = false;
     els.splitMaxChars.value = "60000";

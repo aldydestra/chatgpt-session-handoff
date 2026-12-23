@@ -5,7 +5,7 @@ Lanjutkan obrolan panjang ChatGPT di sesi baru tanpa membuang kuota token—berb
 Semuanya berjalan di dalam tab `chatgpt.com` tempat Anda sudah login—tanpa backend eksternal, tanpa pemanggilan LLM tambahan, tanpa pelacakan, dan tanpa menyalin token manual. Akun personal maupun workspace (Business, Team, Enterprise, SSO) bekerja dengan cara yang sama.
 
 [![CI](https://github.com/aldydestra/chatgpt-session-handoff/actions/workflows/ci.yml/badge.svg)](https://github.com/aldydestra/chatgpt-session-handoff/actions/workflows/ci.yml)
-![Versi](https://img.shields.io/badge/version-v0.9.1-10a37f)
+![Versi](https://img.shields.io/badge/version-v1.0.0-10a37f)
 ![Privasi](https://img.shields.io/badge/privacy-100%25_client--side-blue)
 
 [English](README.md) | Bahasa Indonesia

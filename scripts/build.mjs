@@ -22,6 +22,7 @@ const MODULE_ORDER = [
   "src/core/redactor.js",
   "src/core/markdown.js",
   "src/core/chunker.js",
+  "src/core/budget.js",
   "src/core/rate-limiter.js",
   "src/core/checkpoint.js",
   "src/core/api.js",

@@ -5,7 +5,7 @@ Continue long ChatGPT threads in a fresh session without burning context tokensâ
 Everything runs inside your logged-in `chatgpt.com` tabâ€”no external backend, no extra LLM calls, no tracking, and no manual token hunting. Personal and workspace accounts (Business, Team, Enterprise, SSO) work the same way.
 
 [![CI](https://github.com/aldydestra/chatgpt-session-handoff/actions/workflows/ci.yml/badge.svg)](https://github.com/aldydestra/chatgpt-session-handoff/actions/workflows/ci.yml)
-![Version](https://img.shields.io/badge/version-v0.9.1-10a37f)
+![Version](https://img.shields.io/badge/version-v1.0.0-10a37f)
 ![Privacy](https://img.shields.io/badge/privacy-100%25_client--side-blue)
 
 English | [Bahasa Indonesia](README.id.md)

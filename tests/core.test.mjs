@@ -631,3 +631,77 @@ test("chunker: no split under threshold, clean fence-safe multi-part split with 
   const fenceCount = (partWithCode.content.match(/```/g) || []).length;
   assert.equal(fenceCount % 2, 0, "code fences inside each chunk must stay balanced");
 });
+
+import { readFileSync } from "node:fs";
+import { fitOptionsToTokenBudget } from "../src/core/budget.js";
+import { applySupersededCodeDedupe } from "../src/core/code-filter.js";
+
+test("v1.0.0 regression fixture: branch, cleanup, constraints, active files, versions, redaction", () => {
+  const fixture = JSON.parse(readFileSync(new URL("./fixtures/sanitized-session.json", import.meta.url), "utf8"));
+  const msgs = extractActiveMessages(fixture);
+
+  // Branching edit n2_old must be excluded
+  assert.ok(!msgs.some((m) => m.text.includes("cabang edit lama")));
+
+  const meta = { title: fixture.title, dateStr: "2026-12-22 10:00 UTC" };
+  const fullRes = buildMarkdown(meta, msgs, { ...PRESETS.full, lang: "id" }, true);
+  const deepRes = buildMarkdown(meta, msgs, { ...PRESETS.upper_balance, lang: "id", redactEnabled: true, dedupeSupersededCode: true }, true);
+  const balRes = buildMarkdown(meta, msgs, { ...PRESETS.balanced, lang: "id", redactEnabled: true, dedupeSupersededCode: true }, true);
+
+  // Zero GenUI / SVG / template / sandbox leaks in optimized output
+  assert.ok(!/<row>|<card>|<svg|\{#each\}|\{\/each\}|\{item\.name\}|sandbox:\/mnt/i.test(deepRes.md));
+
+  // Secrets & email redacted
+  assert.ok(!deepRes.md.includes("test@example.com"));
+  assert.ok(!deepRes.md.includes("sk-1234567890abcdef1234567890abcdef"));
+
+  // Status Card contains descending versions, constraints, and active files
+  assert.ok(deepRes.md.includes("v1.0.0 · RC13.29 · RC13.28 · RC13.24"));
+  assert.ok(deepRes.md.includes("Aturan tetap / batasan:"));
+  assert.ok(deepRes.md.includes("Jangan ubah upstream/"));
+  assert.ok(deepRes.md.includes("File aktif:"));
+  assert.ok(deepRes.md.includes("src/core/context-optimizer.js"));
+
+  // Superseded code detection kept latest version of helper.js and collapsed earlier ones
+  assert.ok(deepRes.supersededCode >= 2);
+  assert.ok(deepRes.md.includes("[Kode diperbarui:"));
+  assert.ok(deepRes.md.includes("Math.max(0, val + 2)"));
+
+  // Monotonic optimization across active compressed tiers on short fixture
+  const compactRes = buildMarkdown(meta, msgs, { ...PRESETS.lower_balance, lang: "id", redactEnabled: true, dedupeSupersededCode: true }, true);
+  const briefRes = buildMarkdown(meta, msgs, { ...PRESETS.ultra_compact, lang: "id", redactEnabled: true, dedupeSupersededCode: true }, true);
+  assert.ok(fullRes.md.length > 0 && deepRes.md.length > 0);
+  assert.ok(balRes.md.length <= deepRes.md.length);
+  assert.ok(compactRes.md.length <= deepRes.md.length);
+  assert.ok(briefRes.md.length < compactRes.md.length);
+});
+
+test("v1.0.0 superseded code dedupe collapses earlier identical function/file blocks", () => {
+  const msgs = [
+    { role: "assistant", text: "Draft 1:\n```js\n// src/app.js\nexport function run() { return 1; }\n```" },
+    { role: "assistant", text: "Draft 2:\n```js\n// src/app.js\nexport function run() { return 2; }\n```" },
+  ];
+  const parsed = msgs.map((m) => ({ ...m, segments: splitSegments(m.text) }));
+  const { parsedMessages, superseded } = applySupersededCodeDedupe(parsed, { lang: "en" });
+  assert.equal(superseded, 1);
+  assert.ok(parsedMessages[0].segments.some((s) => s.content.includes("Superseded code")));
+  assert.ok(parsedMessages[1].segments.some((s) => s.content.includes("return 2;")));
+});
+
+test("v1.0.0 fitOptionsToTokenBudget steps down options to meet target budget", () => {
+  const msgs = Array.from({ length: 24 }, (_, i) => ({
+    role: i % 2 === 0 ? "user" : "assistant",
+    text: `Turn ${i + 1}: ` + "Detail penting mengenai arsitektur modul dan pengujian regresi. ".repeat(18) + (i % 4 === 1 ? "\n```js\n" + "const v = 1;\n".repeat(40) + "```" : ""),
+  }));
+  const meta = { title: "Budget Test", dateStr: "2026-12-23 00:00 UTC" };
+  const base = { ...PRESETS.full, lang: "en" };
+
+  const rawTokens = buildMarkdown(meta, msgs, base, true).estTokens;
+  assert.ok(rawTokens > 1500);
+
+  const fit = fitOptionsToTokenBudget(meta, msgs, base, 1200, buildMarkdown);
+  assert.equal(fit.adjusted, true);
+  assert.ok(fit.result.estTokens <= 1200, `Expected <=1200 tokens, got ${fit.result.estTokens}`);
+  assert.equal(fit.budgetMet, true);
+  assert.ok(fit.stepsApplied.length > 0);
+});

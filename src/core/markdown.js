@@ -1,4 +1,4 @@
-import { splitSegments, applyCodeFilter } from "./code-filter.js";
+import { splitSegments, applyCodeFilter, applySupersededCodeDedupe } from "./code-filter.js";
 import { applyLongOutputFilter } from "./output-trim.js";
 import { redactSensitiveText } from "./redactor.js";
 import {
@@ -175,7 +175,13 @@ export function buildMarkdown(meta, allMessages, options = {}, applyFilters = tr
     .filter(Boolean);
 
   // Process recent full-depth zone
-  const parsedRecent = recentTurns.map((m) => ({ ...m, segments: splitSegments(m.text) }));
+  let parsedRecent = recentTurns.map((m) => ({ ...m, segments: splitSegments(m.text) }));
+  let supersededCode = 0;
+  if (applyFilters && options?.dedupeSupersededCode) {
+    const dd = applySupersededCodeDedupe(parsedRecent, { lang: isEn ? "en" : "id" });
+    parsedRecent = dd.parsedMessages;
+    supersededCode = dd.superseded;
+  }
   const codeMsgIndices = [];
   const assistantIndices = [];
   parsedRecent.forEach((m, idx) => {
@@ -263,6 +269,11 @@ export function buildMarkdown(meta, allMessages, options = {}, applyFilters = tr
           : `${earlyTurns.length} awal diringkas + ${recentTurns.length} terbaru utuh`
       );
     }
+  }
+  if (supersededCode) {
+    filterNotes.push(
+      isEn ? `${supersededCode} superseded code deduped` : `${supersededCode} kode lama diringkas`
+    );
   }
   if (removedCode) {
     filterNotes.push(
@@ -352,6 +363,7 @@ export function buildMarkdown(meta, allMessages, options = {}, applyFilters = tr
     statusCardMd: pinnedCardMd,
     genUiRemovedChars,
     skippedNarration: merged.skippedNarration,
+    supersededCode,
     removedCode,
     truncatedCode,
     trimmedMsgs,

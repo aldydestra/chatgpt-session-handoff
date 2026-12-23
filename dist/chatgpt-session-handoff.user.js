@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ChatGPT Session Handoff
 // @namespace    https://github.com/aldydestra/chatgpt-session-handoff
-// @version      0.9.1
+// @version      1.0.0
 // @description  Token-saving ChatGPT session handoff & context exporter (two-zone digest + full recent context, GenUI/JSX cleanup, 5-tier presets, Simple/Advanced UI, selective bulk picker, adaptive 429 rate limiter, resume checkpoint, disk streaming, fixed batch ZIP, redactor, ID/EN UI). Based on @ocombe's gist.
 // @homepageURL  https://github.com/aldydestra/chatgpt-session-handoff
 // @supportURL   https://github.com/aldydestra/chatgpt-session-handoff/issues
@@ -14,7 +14,7 @@
 // @noframes
 // ==/UserScript==
 
-// ── ChatGPT Session Handoff v0.9.1 (Context Exporter + Selective Bulk) ──
+// ── ChatGPT Session Handoff v1.0.0 (Context Exporter + Selective Bulk) ──
 // Modular build: Two-Zone Handoff, GenUI/JSX Cleanup, 5-Tier Presets,
 //                Simple/Advanced Shadow DOM UI, ID/EN Toggle, Redactor,
 //                Selective Picker, Adaptive 429 Limiter, Resume Checkpoint,
@@ -243,6 +243,10 @@
       statusDownloadingConvo: (shortId) => `Mengunduh percakapan ${shortId}...`,
       statusNotChatUrl: "URL bukan halaman percakapan (/c/<id>). Gunakan tab Selective Bulk untuk memilih banyak chat sekaligus.",
       labelHandoff: "Sertakan instruksi pengantar konteks sesi baru",
+      labelTokenBudget: "Target budget token (Fit to Limit):",
+      budgetOff: "Mati (ikuti preset/manual)",
+      labelDedupeCode: "Ringkas blok kode lama yang sudah diperbarui (superseded)",
+      budgetTag: (tok, met) => (met ? `budget ≤${tok}` : `budget >${tok} (batas maks)`),
       labelHandoffTemplate: "Template pengantar:",
       tplGeneral: "Handoff Umum",
       tplContinueCoding: "Lanjutkan Coding",
@@ -340,6 +344,10 @@
       statusDownloadingConvo: (shortId) => `Downloading conversation ${shortId}...`,
       statusNotChatUrl: "Not a conversation URL (/c/<id>). Use the Selective Bulk tab to export multiple chats.",
       labelHandoff: "Include new-session handoff instructions",
+      labelTokenBudget: "Target token budget (Fit to Limit):",
+      budgetOff: "Off (follow preset/manual)",
+      labelDedupeCode: "Collapse superseded code blocks (keep latest)",
+      budgetTag: (tok, met) => (met ? `budget ≤${tok}` : `budget >${tok} (max trimmed)`),
       labelHandoffTemplate: "Handoff template:",
       tplGeneral: "General Handoff",
       tplContinueCoding: "Continue Coding",
@@ -639,6 +647,70 @@
     });
 
     return { text: out.join("\n"), removed, truncated };
+  }
+
+  const CODE_FILE_HEADER_RE = /^(?:\/\/|#|<!--)\s*([\w./-]+\.(?:js|mjs|cjs|ts|tsx|jsx|py|sh|ps1|json|md|yml|yaml|css|html|sql|go|rs|java))\b/i;
+  const CODE_SIG_RE = /^\s*(?:export\s+)?(?:async\s+)?(?:function\s+([A-Za-z_][\w$]*)|class\s+([A-Za-z_][\w$]*)|def\s+([A-Za-z_][\w]*))/;
+  function getCodeBlockIdentity(seg) {
+    if (!seg || seg.type !== "code" || !Array.isArray(seg.codeLines)) return null;
+    const nonEmpty = seg.codeLines.map((l) => l.trim()).filter(Boolean);
+    if (!nonEmpty.length) return null;
+
+    // 1) Explicit file path in first 2 lines comment
+    for (let i = 0; i < Math.min(2, nonEmpty.length); i++) {
+      const m = nonEmpty[i].match(CODE_FILE_HEADER_RE);
+      if (m) return `file:${m[1].toLowerCase()}`;
+    }
+
+    // 2) Function/class declaration signature on first meaningful line
+    for (let i = 0; i < Math.min(3, nonEmpty.length); i++) {
+      const m = nonEmpty[i].match(CODE_SIG_RE);
+      if (m) {
+        const sym = m[1] || m[2] || m[3];
+        return `sym:${(seg.lang || "code").toLowerCase()}:${sym}`;
+      }
+    }
+
+    return null;
+  }
+  function applySupersededCodeDedupe(parsedMessages, options = {}) {
+    const isEn = options.lang === "en";
+    const latestMap = new Map();
+
+    // Pass 1: record the latest turn index containing each code identity
+    parsedMessages.forEach((msg, msgIdx) => {
+      (msg.segments || []).forEach((seg) => {
+        const id = getCodeBlockIdentity(seg);
+        if (id) latestMap.set(id, msgIdx);
+      });
+    });
+
+    // Pass 2: replace earlier occurrences with concise superseded placeholder
+    let superseded = 0;
+    const updated = parsedMessages.map((msg, msgIdx) => {
+      const nextSegs = (msg.segments || []).map((seg) => {
+        const id = getCodeBlockIdentity(seg);
+        if (!id) return seg;
+        const latestIdx = latestMap.get(id);
+        if (latestIdx !== undefined && latestIdx > msgIdx) {
+          superseded++;
+          const langLabel = seg.lang || (isEn ? "code" : "kode");
+          const laterTurn = latestIdx + 1;
+          const placeholder = isEn
+            ? `[Superseded code: ${langLabel} (${seg.lineCount} lines) — updated in recent turn #${laterTurn}]`
+            : `[Kode diperbarui: ${langLabel} (${seg.lineCount} baris) — digantikan di turn #${laterTurn}]`;
+          return {
+            type: "text",
+            content: placeholder,
+            superseded: true,
+          };
+        }
+        return seg;
+      });
+      return { ...msg, segments: nextSegs };
+    });
+
+    return { parsedMessages: updated, superseded };
   }
 
   // ── src/core/output-trim.js ──
@@ -1252,6 +1324,11 @@
     }
     return sorted;
   }
+
+  const CONSTRAINT_RE =
+    /\b(jangan\s+(?:ubah|pernah|hapus|tambah|mengubah|sentuh)|wajib|harus|tidak\s+boleh|tanpa\s+dependency|zero[-\s]dependency|zero\s+external|do\s+not\s+(?:modify|touch|change|add|delete)|must\s+not|never\s+(?:modify|touch|change|add|delete)|keep\s+.+\s+intact)\b/i;
+  const ACTIVE_FILE_RE =
+    /`?((?:src|scripts|tests|docs|upstream|dist)\/[\w./-]+\.(?:js|mjs|cjs|ts|tsx|jsx|py|md|json|yml|yaml|css|html|sh|ps1)|(?:README(?:\.id)?\.md|CHANGELOG\.md|CREDITS\.md|package\.json|CONTRIBUTING\.md))`?/gi;
   function buildPinnedStatusCard(turns, options = {}) {
     const src = Array.isArray(turns) ? turns : [];
     if (!src.length) return { markdown: "", statusCount: 0, versionCount: 0 };
@@ -1267,7 +1344,54 @@
     const seenGates = new Set();
     const versions = [];
     const seenVersions = new Set();
+    const constraints = [];
+    const seenConstraints = new Set();
+    const activeFiles = [];
+    const seenFiles = new Set();
     let latestSha = "";
+
+    const maxConstraints = Math.max(1, parseInt(options.maxConstraints, 10) || 4);
+    const maxFiles = Math.max(1, parseInt(options.maxFiles, 10) || 6);
+
+    // Extract standing constraints and active files across the full branch (newest -> oldest)
+    for (let i = src.length - 1; i >= 0; i--) {
+      const raw = String(src[i]?.text || "");
+      const segments = splitSegments(raw);
+      const plain = segments
+        .filter((s) => s.type !== "code")
+        .map((s) => s.content)
+        .join("\n");
+
+      if (activeFiles.length < maxFiles) {
+        const fMatches = plain.match(ACTIVE_FILE_RE) || [];
+        for (const fm of fMatches) {
+          const cleaned = fm.replace(/`/g, "").trim();
+          const key = cleaned.toLowerCase();
+          if (cleaned && !seenFiles.has(key) && activeFiles.length < maxFiles) {
+            seenFiles.add(key);
+            activeFiles.push(cleaned);
+          }
+        }
+      }
+
+      if (constraints.length < maxConstraints) {
+        const lines = plain.split("\n");
+        for (const lnRaw of lines) {
+          const ln = lnRaw.trim();
+          if (!ln || isDigestNoiseLine(ln)) continue;
+          if (!CONSTRAINT_RE.test(ln)) continue;
+          const clean = cleanSingleLine(ln);
+          if (clean.length < 14) continue;
+          const key = clean.toLowerCase().slice(0, 72);
+          if (seenConstraints.has(key)) continue;
+          seenConstraints.add(key);
+          constraints.push(clipAtBoundary(clean, 140));
+          if (constraints.length >= maxConstraints) break;
+        }
+      }
+
+      if (activeFiles.length >= maxFiles && constraints.length >= maxConstraints) break;
+    }
 
     // Walk newest -> oldest so the latest state wins.
     for (let i = scanPool.length - 1; i >= 0; i--) {
@@ -1326,8 +1450,8 @@
       }
     }
 
-    if (!gateLines.length && !versions.length && !latestCheckpoint) {
-      return { markdown: "", statusCount: 0, versionCount: 0 };
+    if (!gateLines.length && !versions.length && !latestCheckpoint && !constraints.length && !activeFiles.length) {
+      return { markdown: "", statusCount: 0, versionCount: 0, constraintCount: 0, activeFileCount: 0 };
     }
 
     const rows = [];
@@ -1350,12 +1474,24 @@
       );
       gateLines.forEach((g) => rows.push(`  - ${g}`));
     }
+    if (constraints.length) {
+      rows.push(
+        isEn ? "- **Standing constraints:**" : "- **Aturan tetap / batasan:**"
+      );
+      constraints.forEach((c) => rows.push(`  - ${c}`));
+    }
+    if (activeFiles.length) {
+      const label = isEn ? "Key files" : "File aktif";
+      rows.push(`- **${label}:** ${activeFiles.map((f) => `\`${f}\``).join(" · ")}`);
+    }
 
     const heading = isEn ? "## Pinned Checkpoint Status" : "## Status Checkpoint Utama";
     return {
       markdown: `${heading}\n\n${rows.join("\n")}`,
       statusCount: gateLines.length,
       versionCount: versions.length,
+      constraintCount: constraints.length,
+      activeFileCount: activeFiles.length,
     };
   }
 
@@ -1614,7 +1750,13 @@
       .filter(Boolean);
 
     // Process recent full-depth zone
-    const parsedRecent = recentTurns.map((m) => ({ ...m, segments: splitSegments(m.text) }));
+    let parsedRecent = recentTurns.map((m) => ({ ...m, segments: splitSegments(m.text) }));
+    let supersededCode = 0;
+    if (applyFilters && options?.dedupeSupersededCode) {
+      const dd = applySupersededCodeDedupe(parsedRecent, { lang: isEn ? "en" : "id" });
+      parsedRecent = dd.parsedMessages;
+      supersededCode = dd.superseded;
+    }
     const codeMsgIndices = [];
     const assistantIndices = [];
     parsedRecent.forEach((m, idx) => {
@@ -1702,6 +1844,11 @@
             : `${earlyTurns.length} awal diringkas + ${recentTurns.length} terbaru utuh`
         );
       }
+    }
+    if (supersededCode) {
+      filterNotes.push(
+        isEn ? `${supersededCode} superseded code deduped` : `${supersededCode} kode lama diringkas`
+      );
     }
     if (removedCode) {
       filterNotes.push(
@@ -1791,6 +1938,7 @@
       statusCardMd: pinnedCardMd,
       genUiRemovedChars,
       skippedNarration: merged.skippedNarration,
+      supersededCode,
       removedCode,
       truncatedCode,
       trimmedMsgs,
@@ -1969,6 +2117,115 @@
       totalParts: total,
       totalChars: text.length,
       parts,
+    };
+  }
+
+  // ── src/core/budget.js ──
+  const TOKEN_BUDGETS = [0, 4000, 8000, 16000, 32000, 64000, 100000];
+  function fitOptionsToTokenBudget(
+    meta,
+    allMessages,
+    baseOptions,
+    targetTokens,
+    buildMarkdownFn
+  ) {
+    const budget = parseInt(targetTokens, 10) || 0;
+    if (budget <= 0) {
+      const res = buildMarkdownFn(meta, allMessages, baseOptions, true);
+      return {
+        fittedOptions: baseOptions,
+        result: res,
+        adjusted: false,
+        budgetMet: true,
+        stepsApplied: [],
+      };
+    }
+
+    let current = { ...baseOptions };
+    let res = buildMarkdownFn(meta, allMessages, current, true);
+    if (res.estTokens <= budget) {
+      return {
+        fittedOptions: current,
+        result: res,
+        adjusted: false,
+        budgetMet: true,
+        stepsApplied: [],
+      };
+    }
+
+    const stepsApplied = [];
+
+    // Step 1: Turn on Two-Zone compression & step down recentFullTurns progressively
+    const turnLadder = [36, 24, 18, 12, 8, 6, 4, 2, 1];
+    current.stripGenUi = true;
+    current.collapseSandbox = true;
+    current.mergeAssistant = true;
+    current.skipNarration = true;
+    current.pinnedStatus = true;
+    current.digestEarlier = true;
+
+    for (const n of turnLadder) {
+      const curN = parseInt(current.recentFullTurns, 10) || 999;
+      if (n >= curN && res.estTokens <= budget) break;
+      current.recentFullTurns = String(n);
+      current.protectLastAssistant = String(Math.min(parseInt(current.protectLastAssistant, 10) || n, n));
+      res = buildMarkdownFn(meta, allMessages, current, true);
+      if (res.estTokens <= budget) {
+        stepsApplied.push(`recentTurns→${n}`);
+        return { fittedOptions: current, result: res, adjusted: true, budgetMet: true, stepsApplied };
+      }
+    }
+    stepsApplied.push("recentTurns→1");
+
+    // Step 2: Deduplicate superseded code & limit code blocks to recent / strip
+    current.dedupeSupersededCode = true;
+    res = buildMarkdownFn(meta, allMessages, current, true);
+    if (res.estTokens <= budget) {
+      stepsApplied.push("dedupeCode");
+      return { fittedOptions: current, result: res, adjusted: true, budgetMet: true, stepsApplied };
+    }
+
+    for (const keepN of [2, 1, 0]) {
+      current.codeMode = keepN === 0 ? "strip" : "recent";
+      current.codeRecent = String(keepN);
+      res = buildMarkdownFn(meta, allMessages, current, true);
+      if (res.estTokens <= budget) {
+        stepsApplied.push(keepN === 0 ? "code→strip" : `codeRecent→${keepN}`);
+        return { fittedOptions: current, result: res, adjusted: true, budgetMet: true, stepsApplied };
+      }
+    }
+    stepsApplied.push("code→strip");
+
+    // Step 3: Enable progressive long-output trimming
+    current.trimEnabled = true;
+    current.trimAssistantOnly = true;
+    for (const maxChars of [2000, 1200, 800]) {
+      current.trimChars = String(maxChars);
+      res = buildMarkdownFn(meta, allMessages, current, true);
+      if (res.estTokens <= budget) {
+        stepsApplied.push(`trim→${maxChars}`);
+        return { fittedOptions: current, result: res, adjusted: true, budgetMet: true, stepsApplied };
+      }
+    }
+    stepsApplied.push("trim→800");
+
+    // Step 4: Tighten early digest length
+    for (const dChars of [180, 120, 80]) {
+      current.digestMaxChars = String(dChars);
+      res = buildMarkdownFn(meta, allMessages, current, true);
+      if (res.estTokens <= budget) {
+        stepsApplied.push(`digest→${dChars}`);
+        return { fittedOptions: current, result: res, adjusted: true, budgetMet: true, stepsApplied };
+      }
+    }
+    stepsApplied.push("digest→80");
+
+    return {
+      fittedOptions: current,
+      result: res,
+      adjusted: true,
+      budgetMet: res.estTokens <= budget,
+      stepsApplied,
     };
   }
 
@@ -3266,7 +3523,7 @@
           <div class="header">
             <div class="title-wrap">
               <h2 id="cge-title">ChatGPT Session Handoff</h2>
-              <span class="badge">v0.9.1 · Shadow DOM</span>
+              <span class="badge">v1.0.0 · Shadow DOM</span>
             </div>
             <div class="header-actions">
               <div class="lang-toggle" role="group" aria-label="Language">
@@ -3292,6 +3549,18 @@
               <!-- SIMPLE MODE (DEFAULT) -->
               <div class="presets" id="cge-presets">
                 ${presetButtonsHtml}
+              </div>
+              <div class="sub-row visible" id="cge-budget-wrap" style="margin-bottom:8px">
+                <span data-i18n="labelTokenBudget"></span>
+                <select id="cge-token-budget" style="width:auto;min-width:170px">
+                  <option value="0" data-i18n="budgetOff"></option>
+                  <option value="4000">≤ 4K tok</option>
+                  <option value="8000">≤ 8K tok</option>
+                  <option value="16000">≤ 16K tok</option>
+                  <option value="32000">≤ 32K tok</option>
+                  <option value="64000">≤ 64K tok</option>
+                  <option value="100000">≤ 100K tok</option>
+                </select>
               </div>
 
               <div class="general-opts">
@@ -3390,6 +3659,10 @@
                       <span data-i18n="labelCodeRecent"></span>
                       <input type="number" id="cge-code-recent" min="0" value="2" />
                     </div>
+                    <label class="check-label" style="margin-top:8px">
+                      <input type="checkbox" id="cge-dedupe-code" />
+                      <span data-i18n="labelDedupeCode"></span>
+                    </label>
                     <div class="sub-row" id="cge-code-lines-wrap">
                       <span data-i18n="labelCodeLines"></span>
                       <input type="number" id="cge-code-lines" min="2" value="20" />
@@ -3564,6 +3837,7 @@
       controls: $("#cge-controls"),
       stats: $("#cge-stats"),
       presetBtns: Array.from(shadow.querySelectorAll(".preset-btn")),
+      tokenBudget: $("#cge-token-budget"),
       handoff: $("#cge-handoff"),
       handoffTemplateWrap: $("#cge-handoff-template-wrap"),
       handoffTemplate: $("#cge-handoff-template"),
@@ -3589,6 +3863,7 @@
       protectLast: $("#cge-protect-last"),
       lastN: $("#cge-last"),
       codeMode: $("#cge-code-mode"),
+      dedupeCode: $("#cge-dedupe-code"),
       codeRecentWrap: $("#cge-code-recent-wrap"),
       codeRecent: $("#cge-code-recent"),
       codeLinesWrap: $("#cge-code-lines-wrap"),
@@ -3695,6 +3970,8 @@
         skipNarration: els.skipNarration.checked,
         protectLastAssistant: els.protectLast.value,
         lastN: els.lastN.value,
+        tokenBudget: els.tokenBudget.value,
+        dedupeSupersededCode: els.dedupeCode.checked,
         codeMode: els.codeMode.value,
         codeRecent: els.codeRecent.value,
         codeLines: els.codeLines.value,
@@ -3756,6 +4033,8 @@
       if (typeof saved.skipNarration === "boolean") els.skipNarration.checked = saved.skipNarration;
       if (saved.protectLastAssistant !== undefined && saved.protectLastAssistant !== "") els.protectLast.value = String(saved.protectLastAssistant);
       if (typeof saved.lastN === "string") els.lastN.value = saved.lastN;
+      if (saved.tokenBudget !== undefined && saved.tokenBudget !== "") els.tokenBudget.value = String(saved.tokenBudget);
+      if (typeof saved.dedupeSupersededCode === "boolean") els.dedupeCode.checked = saved.dedupeSupersededCode;
       if (typeof saved.codeMode === "string") els.codeMode.value = saved.codeMode;
       if (saved.codeRecent !== undefined && saved.codeRecent !== "") els.codeRecent.value = String(saved.codeRecent);
       if (saved.codeLines !== undefined && saved.codeLines !== "") els.codeLines.value = String(saved.codeLines);
@@ -4240,7 +4519,11 @@
     let lastSplitResult = null;
 
     function computeSingleExport(opts) {
-      const filtered = buildMarkdown(meta, allMessages, opts, true);
+      const budgetNum = parseInt(opts.tokenBudget, 10) || 0;
+      const budgetFit = budgetNum > 0
+        ? fitOptionsToTokenBudget(meta, allMessages, opts, budgetNum, buildMarkdown)
+        : { result: buildMarkdown(meta, allMessages, opts, true), adjusted: false, budgetMet: true };
+      const filtered = budgetFit.result;
       const split = opts.splitEnabled
         ? splitMarkdownIntoParts(filtered.md, {
             maxChars: opts.splitMaxChars,
@@ -4321,6 +4604,8 @@
       if (filtered.skippedNarration) tags.push(isEn ? `${filtered.skippedNarration} narration skipped` : `${filtered.skippedNarration} narasi dilewati`);
       if (filtered.pinnedStatusActive) tags.push("status card");
       if (filtered.earlyDigestCount) tags.push(isEn ? `${filtered.earlyDigestCount} digest + ${filtered.recentFullCount} full` : `${filtered.earlyDigestCount} ringkas + ${filtered.recentFullCount} utuh`);
+      if (budgetNum > 0) tags.push(t().budgetTag(formatNumber(budgetNum), budgetFit.budgetMet));
+      if (filtered.supersededCode) tags.push(isEn ? `${filtered.supersededCode} superseded` : `${filtered.supersededCode} kode lama diringkas`);
       if (filtered.removedCode) tags.push(isEn ? `${filtered.removedCode} code stripped` : `${filtered.removedCode} kode dihapus`);
       if (filtered.truncatedCode) tags.push(isEn ? `${filtered.truncatedCode} code truncated` : `${filtered.truncatedCode} kode dipangkas`);
       if (filtered.trimmedMsgs) tags.push(isEn ? `${filtered.trimmedMsgs} msgs trimmed` : `${filtered.trimmedMsgs} pesan dipotong`);
@@ -4354,6 +4639,7 @@
 
     [
       els.handoff,
+      els.tokenBudget,
       els.handoffTemplate,
       els.redact,
       els.customRedact,
@@ -4368,6 +4654,7 @@
       els.skipNarration,
       els.protectLast,
       els.lastN,
+      els.dedupeCode,
       els.codeMode,
       els.codeRecent,
       els.codeLines,
@@ -4380,6 +4667,7 @@
       els.splitPinStatus,
     ].forEach((el) => {
       const isMetaOnly =
+        el === els.tokenBudget ||
         el === els.handoffTemplate ||
         el === els.customRedact ||
         el === els.splitEnabled ||
@@ -4405,6 +4693,8 @@
       modal.applyPreset("balanced");
       els.redact.checked = false;
       els.customRedact.value = "";
+      els.tokenBudget.value = "0";
+      els.dedupeCode.checked = false;
       els.handoffTemplate.value = "general";
       els.splitEnabled.checked = false;
       els.splitMaxChars.value = "60000";
@@ -4522,7 +4812,7 @@
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "cge-fab";
-    btn.title = "Open / Close ChatGPT Session Handoff (v0.9.1)";
+    btn.title = "Open / Close ChatGPT Session Handoff (v1.0.0)";
     btn.textContent = "↓ Session Handoff";
 
     btn.addEventListener("click", async () => {

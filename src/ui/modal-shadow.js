@@ -28,7 +28,7 @@ export function createExporterModal() {
         <div class="header">
           <div class="title-wrap">
             <h2 id="cge-title">ChatGPT Session Handoff</h2>
-            <span class="badge">v0.9.1 · Shadow DOM</span>
+            <span class="badge">v1.0.0 · Shadow DOM</span>
           </div>
           <div class="header-actions">
             <div class="lang-toggle" role="group" aria-label="Language">
@@ -54,6 +54,18 @@ export function createExporterModal() {
             <!-- SIMPLE MODE (DEFAULT) -->
             <div class="presets" id="cge-presets">
               ${presetButtonsHtml}
+            </div>
+            <div class="sub-row visible" id="cge-budget-wrap" style="margin-bottom:8px">
+              <span data-i18n="labelTokenBudget"></span>
+              <select id="cge-token-budget" style="width:auto;min-width:170px">
+                <option value="0" data-i18n="budgetOff"></option>
+                <option value="4000">≤ 4K tok</option>
+                <option value="8000">≤ 8K tok</option>
+                <option value="16000">≤ 16K tok</option>
+                <option value="32000">≤ 32K tok</option>
+                <option value="64000">≤ 64K tok</option>
+                <option value="100000">≤ 100K tok</option>
+              </select>
             </div>
 
             <div class="general-opts">
@@ -152,6 +164,10 @@ export function createExporterModal() {
                     <span data-i18n="labelCodeRecent"></span>
                     <input type="number" id="cge-code-recent" min="0" value="2" />
                   </div>
+                  <label class="check-label" style="margin-top:8px">
+                    <input type="checkbox" id="cge-dedupe-code" />
+                    <span data-i18n="labelDedupeCode"></span>
+                  </label>
                   <div class="sub-row" id="cge-code-lines-wrap">
                     <span data-i18n="labelCodeLines"></span>
                     <input type="number" id="cge-code-lines" min="2" value="20" />
@@ -326,6 +342,7 @@ export function createExporterModal() {
     controls: $("#cge-controls"),
     stats: $("#cge-stats"),
     presetBtns: Array.from(shadow.querySelectorAll(".preset-btn")),
+    tokenBudget: $("#cge-token-budget"),
     handoff: $("#cge-handoff"),
     handoffTemplateWrap: $("#cge-handoff-template-wrap"),
     handoffTemplate: $("#cge-handoff-template"),
@@ -351,6 +368,7 @@ export function createExporterModal() {
     protectLast: $("#cge-protect-last"),
     lastN: $("#cge-last"),
     codeMode: $("#cge-code-mode"),
+    dedupeCode: $("#cge-dedupe-code"),
     codeRecentWrap: $("#cge-code-recent-wrap"),
     codeRecent: $("#cge-code-recent"),
     codeLinesWrap: $("#cge-code-lines-wrap"),
@@ -457,6 +475,8 @@ export function createExporterModal() {
       skipNarration: els.skipNarration.checked,
       protectLastAssistant: els.protectLast.value,
       lastN: els.lastN.value,
+      tokenBudget: els.tokenBudget.value,
+      dedupeSupersededCode: els.dedupeCode.checked,
       codeMode: els.codeMode.value,
       codeRecent: els.codeRecent.value,
       codeLines: els.codeLines.value,
@@ -518,6 +538,8 @@ export function createExporterModal() {
     if (typeof saved.skipNarration === "boolean") els.skipNarration.checked = saved.skipNarration;
     if (saved.protectLastAssistant !== undefined && saved.protectLastAssistant !== "") els.protectLast.value = String(saved.protectLastAssistant);
     if (typeof saved.lastN === "string") els.lastN.value = saved.lastN;
+    if (saved.tokenBudget !== undefined && saved.tokenBudget !== "") els.tokenBudget.value = String(saved.tokenBudget);
+    if (typeof saved.dedupeSupersededCode === "boolean") els.dedupeCode.checked = saved.dedupeSupersededCode;
     if (typeof saved.codeMode === "string") els.codeMode.value = saved.codeMode;
     if (saved.codeRecent !== undefined && saved.codeRecent !== "") els.codeRecent.value = String(saved.codeRecent);
     if (saved.codeLines !== undefined && saved.codeLines !== "") els.codeLines.value = String(saved.codeLines);
