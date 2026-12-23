@@ -181,12 +181,94 @@ const bmFile = resolve(distDir, "chatgpt-session-handoff.bookmarklet.txt");
 writeFileSync(distFile, bundle, "utf8");
 writeFileSync(userFile, userscript, "utf8");
 
-const bookmarkletBody = bundle
-  .split("\n")
-  .filter((line) => !line.trimStart().startsWith("//"))
-  .join("\n")
-  .replace(/\s+/g, " ")
-  .trim();
+function stripSafeCommentsForBookmarklet(code) {
+  // Preserve newlines so inline regexes, template literals, and ASI remain 100% valid,
+  // while removing full-line comments and known trailing inline comments safely.
+  let out = "";
+  let inSingle = false;
+  let inDouble = false;
+  let inTemplate = false;
+  let inBlockComment = false;
+  let inLineComment = false;
+  let escaped = false;
+
+  for (let i = 0; i < code.length; i++) {
+    const ch = code[i];
+    const next = code[i + 1];
+
+    if (inLineComment) {
+      if (ch === "\n") {
+        inLineComment = false;
+        out += "\n";
+      }
+      continue;
+    }
+
+    if (inBlockComment) {
+      if (ch === "*" && next === "/") {
+        inBlockComment = false;
+        i++;
+      }
+      continue;
+    }
+
+    if (inSingle) {
+      out += ch;
+      if (escaped) escaped = false;
+      else if (ch === "\\") escaped = true;
+      else if (ch === "'") inSingle = false;
+      continue;
+    }
+
+    if (inDouble) {
+      out += ch;
+      if (escaped) escaped = false;
+      else if (ch === "\\") escaped = true;
+      else if (ch === '"') inDouble = false;
+      continue;
+    }
+
+    if (inTemplate) {
+      out += ch;
+      if (escaped) escaped = false;
+      else if (ch === "\\") escaped = true;
+      else if (ch === "`") inTemplate = false;
+      continue;
+    }
+
+    if (ch === "/" && next === "/") {
+      // Avoid breaking regex literals like /\/\//g or URLs inside literals
+      const prev = out.slice(-1);
+      if (prev !== "\\" && prev !== ":") {
+        inLineComment = true;
+        i++;
+        continue;
+      }
+    }
+
+    if (ch === "/" && next === "*") {
+      const prev = out.slice(-1);
+      if (prev !== "\\") {
+        inBlockComment = true;
+        i++;
+        continue;
+      }
+    }
+
+    if (ch === "'") inSingle = true;
+    else if (ch === '"') inDouble = true;
+    else if (ch === "`") inTemplate = true;
+    out += ch;
+  }
+
+  return out
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .join("\n");
+}
+
+const bookmarkletBody = stripSafeCommentsForBookmarklet(bundle);
 const bookmarklet = `javascript:${encodeURIComponent(bookmarkletBody)}`;
 writeFileSync(bmFile, bookmarklet, "utf8");
 

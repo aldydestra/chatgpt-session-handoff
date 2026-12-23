@@ -2,6 +2,12 @@
 
 All notable changes to **ChatGPT Session Handoff** are documented in this file.
 
+## v0.9.1 — Bookmarklet Syntax Fix, CI Guard & Documentation
+
+- **Fixed Bookmarklet Build (`scripts/build.mjs`):** Replaced naive full-line comment stripping + newline flattening (which turned two inline `//` comments into syntax errors) with a quote-/template-aware comment stripper preserving newlines. Decoded bookmarklet now passes `node --check` cleanly.
+- **CI Bookmarklet Guard (`.github/workflows/ci.yml`):** Added automated syntax validation for `dist/chatgpt-session-handoff.bookmarklet.txt` via `vm.Script`.
+- **README Documentation (`README.md`, `README.id.md`):** Added honest Bookmarklet usage instructions alongside size/browser-sync caveats recommending Tampermonkey for everyday use.
+
 ## v0.9.0 — Persistent Settings, Handoff Templates & Auto-Split Multi-Part (Chunking)
 
 - **Settings Persistence (`src/core/settings.js`):** Automatically saves and restores active preset, **Advanced Settings**, `customRedactTerms`, `handoffTemplate`, and split options in `localStorage` (`cge_ui_settings_v1`), with a **Reset Defaults** / **Reset Default** button inside Advanced Settings.

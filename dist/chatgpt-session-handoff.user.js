@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ChatGPT Session Handoff
 // @namespace    https://github.com/aldydestra/chatgpt-session-handoff
-// @version      0.9.0
+// @version      0.9.1
 // @description  Token-saving ChatGPT session handoff & context exporter (two-zone digest + full recent context, GenUI/JSX cleanup, 5-tier presets, Simple/Advanced UI, selective bulk picker, adaptive 429 rate limiter, resume checkpoint, disk streaming, fixed batch ZIP, redactor, ID/EN UI). Based on @ocombe's gist.
 // @homepageURL  https://github.com/aldydestra/chatgpt-session-handoff
 // @supportURL   https://github.com/aldydestra/chatgpt-session-handoff/issues
@@ -14,7 +14,7 @@
 // @noframes
 // ==/UserScript==
 
-// ── ChatGPT Session Handoff v0.9.0 (Context Exporter + Selective Bulk) ──
+// ── ChatGPT Session Handoff v0.9.1 (Context Exporter + Selective Bulk) ──
 // Modular build: Two-Zone Handoff, GenUI/JSX Cleanup, 5-Tier Presets,
 //                Simple/Advanced Shadow DOM UI, ID/EN Toggle, Redactor,
 //                Selective Picker, Adaptive 429 Limiter, Resume Checkpoint,
@@ -3266,7 +3266,7 @@
           <div class="header">
             <div class="title-wrap">
               <h2 id="cge-title">ChatGPT Session Handoff</h2>
-              <span class="badge">v0.9.0 · Shadow DOM</span>
+              <span class="badge">v0.9.1 · Shadow DOM</span>
             </div>
             <div class="header-actions">
               <div class="lang-toggle" role="group" aria-label="Language">
@@ -4522,7 +4522,7 @@
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "cge-fab";
-    btn.title = "Open / Close ChatGPT Session Handoff (v0.9.0)";
+    btn.title = "Open / Close ChatGPT Session Handoff (v0.9.1)";
     btn.textContent = "↓ Session Handoff";
 
     btn.addEventListener("click", async () => {

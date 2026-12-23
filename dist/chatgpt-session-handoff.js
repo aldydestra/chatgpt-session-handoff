@@ -1,4 +1,4 @@
-// ── ChatGPT Session Handoff v0.9.0 (Context Exporter + Selective Bulk) ──
+// ── ChatGPT Session Handoff v0.9.1 (Context Exporter + Selective Bulk) ──
 // Modular build: Two-Zone Handoff, GenUI/JSX Cleanup, 5-Tier Presets,
 //                Simple/Advanced Shadow DOM UI, ID/EN Toggle, Redactor,
 //                Selective Picker, Adaptive 429 Limiter, Resume Checkpoint,
@@ -3249,7 +3249,7 @@
           <div class="header">
             <div class="title-wrap">
               <h2 id="cge-title">ChatGPT Session Handoff</h2>
-              <span class="badge">v0.9.0 · Shadow DOM</span>
+              <span class="badge">v0.9.1 · Shadow DOM</span>
             </div>
             <div class="header-actions">
               <div class="lang-toggle" role="group" aria-label="Language">

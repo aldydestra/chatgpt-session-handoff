@@ -5,7 +5,7 @@ Continue long ChatGPT threads in a fresh session without burning context tokens�
 Everything runs inside your logged-in `chatgpt.com` tab—no external backend, no extra LLM calls, no tracking, and no manual token hunting. Personal and workspace accounts (Business, Team, Enterprise, SSO) work the same way.
 
 [![CI](https://github.com/aldydestra/chatgpt-session-handoff/actions/workflows/ci.yml/badge.svg)](https://github.com/aldydestra/chatgpt-session-handoff/actions/workflows/ci.yml)
-![Version](https://img.shields.io/badge/version-v0.8.2-10a37f)
+![Version](https://img.shields.io/badge/version-v0.9.1-10a37f)
 ![Privacy](https://img.shields.io/badge/privacy-100%25_client--side-blue)
 
 English | [Bahasa Indonesia](README.id.md)
@@ -36,6 +36,13 @@ English | [Bahasa Indonesia](README.id.md)
 
 1. While signed in on [chatgpt.com](https://chatgpt.com), open your browser's JavaScript Console (`F12` → **Console**).
 2. Paste [`dist/chatgpt-session-handoff.js`](dist/chatgpt-session-handoff.js) and hit **Enter** to bring up the panel immediately.
+
+### Bookmarklet (Optional Fallback)
+
+1. Copy the entire contents of [`dist/chatgpt-session-handoff.bookmarklet.txt`](dist/chatgpt-session-handoff.bookmarklet.txt) (`javascript:...` URI).
+2. Create a new browser bookmark and paste it into the **URL** field, then click it while on [chatgpt.com](https://chatgpt.com).
+
+> **Heads-up:** Because the full zero-dependency tool is bundled inline (~184 KB URL-encoded, ~124 KB decoded), desktop Chrome/Edge/Brave/Firefox handle it best, while browser bookmark sync or mobile Safari may truncate large `javascript:` URLs. Prefer the **Tampermonkey Userscript** above for daily use and automatic updates.
 
 ## Two Workflows, One Panel
 
