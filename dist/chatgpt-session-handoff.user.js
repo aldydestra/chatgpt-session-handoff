@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ChatGPT Session Handoff
 // @namespace    https://github.com/aldydestra/chatgpt-session-handoff
-// @version      1.0.0
+// @version      1.0.1
 // @description  Token-saving ChatGPT session handoff & context exporter (two-zone digest + full recent context, GenUI/JSX cleanup, 5-tier presets, Simple/Advanced UI, selective bulk picker, adaptive 429 rate limiter, resume checkpoint, disk streaming, fixed batch ZIP, redactor, ID/EN UI). Based on @ocombe's gist.
 // @homepageURL  https://github.com/aldydestra/chatgpt-session-handoff
 // @supportURL   https://github.com/aldydestra/chatgpt-session-handoff/issues
@@ -14,7 +14,7 @@
 // @noframes
 // ==/UserScript==
 
-// ── ChatGPT Session Handoff v1.0.0 (Context Exporter + Selective Bulk) ──
+// ── ChatGPT Session Handoff v1.0.1 (Context Exporter + Selective Bulk) ──
 // Modular build: Two-Zone Handoff, GenUI/JSX Cleanup, 5-Tier Presets,
 //                Simple/Advanced Shadow DOM UI, ID/EN Toggle, Redactor,
 //                Selective Picker, Adaptive 429 Limiter, Resume Checkpoint,
@@ -3523,7 +3523,7 @@
           <div class="header">
             <div class="title-wrap">
               <h2 id="cge-title">ChatGPT Session Handoff</h2>
-              <span class="badge">v1.0.0 · Shadow DOM</span>
+              <span class="badge">v1.0.1 · Shadow DOM</span>
             </div>
             <div class="header-actions">
               <div class="lang-toggle" role="group" aria-label="Language">
@@ -4550,7 +4550,7 @@
           };
       lastSplitResult = split;
       if (activePartIndex >= split.parts.length) activePartIndex = 0;
-      return { filtered, split };
+      return { filtered, split, budgetNum, budgetFit };
     }
 
     function renderPartTabs(split) {
@@ -4581,7 +4581,7 @@
       modal.syncConditionalUI();
       const opts = modal.readOptions();
       const raw = buildMarkdown(meta, allMessages, opts, false);
-      const { filtered, split } = computeSingleExport(opts);
+      const { filtered, split, budgetNum, budgetFit } = computeSingleExport(opts);
 
       let line1 = t().statLine(
         filtered.count,
@@ -4812,7 +4812,7 @@
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "cge-fab";
-    btn.title = "Open / Close ChatGPT Session Handoff (v1.0.0)";
+    btn.title = "Open / Close ChatGPT Session Handoff (v1.0.1)";
     btn.textContent = "↓ Session Handoff";
 
     btn.addEventListener("click", async () => {

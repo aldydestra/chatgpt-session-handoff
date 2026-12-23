@@ -2,6 +2,10 @@
 
 All notable changes to **ChatGPT Session Handoff** are documented in this file.
 
+## v1.0.1 — Hotfix: `budgetNum` Scope in Stats Refresh
+
+- **Fixed (`src/index.js`):** Returned `budgetNum` and `budgetFit` from `computeSingleExport(opts)` so `refreshStats()` no longer throws `ReferenceError: budgetNum is not defined` before rendering live stats and attaching button/control click listeners.
+
 ## v1.0.0 — Target Token Budget, Constraints Status Card, Superseded Code Dedupe & Regression Fixture
 
 - **Target Token Budget / Fit to Limit (`src/core/budget.js`):** Added quick budget selector (`Off`, `4K`, `8K`, `16K`, `32K`, `64K`, `100K` tokens) that progressively tunes `recentFullTurns`, superseded-code deduplication, code retention, long-output trimming, and digest length until output fits under the target limit.

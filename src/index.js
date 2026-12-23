@@ -482,7 +482,7 @@ export async function runExporter() {
         };
     lastSplitResult = split;
     if (activePartIndex >= split.parts.length) activePartIndex = 0;
-    return { filtered, split };
+    return { filtered, split, budgetNum, budgetFit };
   }
 
   function renderPartTabs(split) {
@@ -513,7 +513,7 @@ export async function runExporter() {
     modal.syncConditionalUI();
     const opts = modal.readOptions();
     const raw = buildMarkdown(meta, allMessages, opts, false);
-    const { filtered, split } = computeSingleExport(opts);
+    const { filtered, split, budgetNum, budgetFit } = computeSingleExport(opts);
 
     let line1 = t().statLine(
       filtered.count,

@@ -1,4 +1,4 @@
-// ── ChatGPT Session Handoff v1.0.0 (Context Exporter + Selective Bulk) ──
+// ── ChatGPT Session Handoff v1.0.1 (Context Exporter + Selective Bulk) ──
 // Modular build: Two-Zone Handoff, GenUI/JSX Cleanup, 5-Tier Presets,
 //                Simple/Advanced Shadow DOM UI, ID/EN Toggle, Redactor,
 //                Selective Picker, Adaptive 429 Limiter, Resume Checkpoint,
@@ -3506,7 +3506,7 @@
           <div class="header">
             <div class="title-wrap">
               <h2 id="cge-title">ChatGPT Session Handoff</h2>
-              <span class="badge">v1.0.0 · Shadow DOM</span>
+              <span class="badge">v1.0.1 · Shadow DOM</span>
             </div>
             <div class="header-actions">
               <div class="lang-toggle" role="group" aria-label="Language">
@@ -4533,7 +4533,7 @@
           };
       lastSplitResult = split;
       if (activePartIndex >= split.parts.length) activePartIndex = 0;
-      return { filtered, split };
+      return { filtered, split, budgetNum, budgetFit };
     }
 
     function renderPartTabs(split) {
@@ -4564,7 +4564,7 @@
       modal.syncConditionalUI();
       const opts = modal.readOptions();
       const raw = buildMarkdown(meta, allMessages, opts, false);
-      const { filtered, split } = computeSingleExport(opts);
+      const { filtered, split, budgetNum, budgetFit } = computeSingleExport(opts);
 
       let line1 = t().statLine(
         filtered.count,
